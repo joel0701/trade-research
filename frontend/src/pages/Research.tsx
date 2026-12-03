@@ -18,6 +18,23 @@ import SessionList, { SessionRow } from "../SessionList";
 type ChatMsg = { id?: number; role: "user" | "assistant" | "notice"; text: string; notice?: Json; thinking?: string; run_id?: number | null;
                 attachments?: AttachmentInfo[]; model?: string | null; feedback?: string | null; created_at?: string };
 
+/** Everything shown for one session. Each session has its own, so a turn running in one session
+ * only ever draws into that session, and coming back to a session shows exactly its own state
+ * (a live answer included), never what was on screen a moment ago. */
+type SessionView = {
+  messages: ChatMsg[];
+  loaded: boolean;    // its messages have been fetched (or it's known to be empty)
+  busy: boolean;      // a turn is in progress, whether this page started it or it was started earlier
+  liveText: boolean;  // the answer is streaming in right now
+  waitNote: { message: string; until: number } | null;  // rate-limited: retrying soon
+  runs: Run[];        // the trace
+  model: number | null;  // the session's Lead model (null = the Lead's default)
+  runKind: "skill" | "scanner" | null;  // session started by a skill or scanner
+  runName: string;
+};
+const EMPTY_VIEW: SessionView = { messages: [], loaded: false, busy: false, liveText: false, waitNote: null, runs: [],
+                                  model: null, runKind: null, runName: "" };
+
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 export default function Research() {
@@ -26,11 +43,16 @@ export default function Research() {
   const navigate = useNavigate();
   const location = useLocation();
   const [sessions, setSessions] = useState<SessionRow[]>([]);
-  const [messages, setMessages] = useState<ChatMsg[]>([]);
-  const [loadedId, setLoadedId] = useState<number | null>(null);  // the session whose messages are on screen
-  const [runKind, setRunKind] = useState<"skill" | "scanner" | null>(null);  // session started by a skill or scanner
-  const [runName, setRunName] = useState("");
-  const [runs, setRuns] = useState<Run[]>([]);
+  const [views, setViews] = useState<Record<number, SessionView>>({});
+  /** Update one session's view. Stream events and loads always name their own session. */
+  function patchView(sid: number, change: Partial<SessionView> | ((v: SessionView) => Partial<SessionView>)) {
+    setViews((all) => {
+      const v = all[sid] ?? EMPTY_VIEW;
+      return { ...all, [sid]: { ...v, ...(typeof change === "function" ? change(v) : change) } };
+    });
+  }
+  const view = sessionId != null ? views[sessionId] ?? EMPTY_VIEW : EMPTY_VIEW;
+  const { messages, runKind, runName, runs, busy, liveText, waitNote } = view;
   const [models, setModels] = useState<ModelTool[]>([]);
   const [draftingSkill, setDraftingSkill] = useState(false);
   // A question held back because some data sources are unavailable (see UnavailablePrompt).
@@ -67,13 +89,8 @@ export default function Research() {
   const right = usePanelWidth("panel.trace", 420, 280, 820);
   const [skills, setSkills] = useState<Json[]>([]);
   const [defaultModelId, setDefaultModelId] = useState<number | null>(null); // the Lead role's model
-  const [sessionModel, setSessionModel] = useState<number | null>(null);     // this session's override
   const [pendingModel, setPendingModel] = useState<number | null>(null);     // chosen before a session exists
-  // True while the session on screen has a turn in progress, whether this page started it
-  // or it was started earlier (e.g. before you switched to another screen).
-  const [busy, setBusy] = useState(false);
-  const [liveText, setLiveText] = useState(false); // the answer is streaming in right now
-  const [waitNote, setWaitNote] = useState<{ message: string; until: number } | null>(null); // rate-limit retry
+  const sessionModel = sessionId == null ? pendingModel : view.model;       // what the picker shows
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState("");
   const viewing = useRef<number | null>(sessionId);
@@ -82,7 +99,7 @@ export default function Research() {
   const scroller = useRef<HTMLDivElement>(null);
   const answerRef = useRef<HTMLDivElement>(null);
   const autoSent = useRef<number | null>(null);
-  const streaming = useRef<number | null>(null); // session this page is currently streaming
+  const streaming = useRef(new Set<number>()); // sessions this page is streaming right now
   const [showTrace, setShowTrace] = useState(() => {
     try { return localStorage.getItem("showTrace") !== "0"; } catch { return true; } // open by default
   });
@@ -102,7 +119,8 @@ export default function Research() {
 
   const loadSessions = () => api.get<SessionRow[]>("/sessions").then(setSessions)
     .catch((e) => setError(e.message));
-  const loadRuns = (sid: number) => api.get<Run[]>(`/sessions/${sid}/runs`).then(setRuns).catch(() => {});
+  const loadRuns = (sid: number) => api.get<Run[]>(`/sessions/${sid}/runs`)
+    .then((rs) => patchView(sid, { runs: rs })).catch(() => {});
   useEffect(() => { loadSessions(); }, []);
 
   // While a turn runs: refresh the trace, tick the clock, and notice when it finishes.
@@ -115,16 +133,15 @@ export default function Research() {
       setNow(Date.now());
       loadRuns(sid);
       if (++checks % 2) return; // check the session itself every 2s
+      if (streaming.current.has(sid)) return; // this page's stream reports the end itself
       try {
         const s = await api.get(`/sessions/${sid}`);
-        if (!s.running && viewing.current === sid && streaming.current !== sid) {
-          setMessages(s.messages);
-          setSessionModel(s.lead_model_tool_id ?? null);
-          setBusy(false);
-          setLiveText(false);
+        if (!s.running && !streaming.current.has(sid)) {
+          patchView(sid, { messages: s.messages, model: s.lead_model_tool_id ?? null, busy: false, liveText: false,
+                           waitNote: null });
           loadRuns(sid);
           loadSessions();
-          showLatestAnswer();
+          if (viewing.current === sid) showLatestAnswer();
         }
       } catch { /* keep polling */ }
     }, 1000);
@@ -148,27 +165,27 @@ export default function Research() {
   }
 
   useEffect(() => {
-    setError(""); setFocusRunId(null); setRuns([]); setBusy(false); setLiveText(false); setPendingConfirm(null);
+    setError(""); setFocusRunId(null); setPendingConfirm(null);
     setRestore((r) => (r && r.sid === sessionId ? r : undefined));
     if (sessionId == null || createdHere.current !== sessionId) setBoxKey((k) => k + 1);
-    if (sessionId == null) { setMessages([]); setSessionModel(pendingModel); setRunKind(null); return; }
+    if (sessionId == null) return;
     try { localStorage.setItem("lastSession", String(sessionId)); } catch { /* storage unavailable */ }
     loadRuns(sessionId);
     // Only the latest load may update the screen. React runs this effect twice in
     // development, and a slow, stale load used to wipe a prompt that had just been sent.
     let cancelled = false;
     api.get(`/sessions/${sessionId}`).then((s) => {
-      if (cancelled || viewing.current !== sessionId) return;
-      if (streaming.current === sessionId) return; // this page is streaming it: don't overwrite
-      setMessages(s.messages);
-      setLoadedId(sessionId);
-      setRunKind(s.run_kind ?? null);
-      setRunName(s.run_name ?? "");
-      setSessionModel(s.lead_model_tool_id ?? null);
+      if (cancelled) return;
+      // A session this page is streaming keeps its live messages (the saved ones lag behind).
+      const live = streaming.current.has(sessionId);
+      patchView(sessionId, {
+        loaded: true, runKind: s.run_kind ?? null, runName: s.run_name ?? "", model: s.lead_model_tool_id ?? null,
+        ...(live ? {} : { messages: s.messages, busy: !!s.running, ...(s.running ? {} : { liveText: false, waitNote: null }) }),
+      });
+      if (viewing.current !== sessionId) return;
       const held = s.pending_confirm;  // a question awaiting the unavailable-sources decision
       setPendingConfirm(held ? { text: held.text, attachments: held.attachments ?? [], report: held.report,
                                  hidden: !!held.hidden } : null);
-      setBusy(!!s.running); // a turn started earlier is still going: show its status
       showLatestAnswer();
       // Skills and scanners open a new session with a prompt to send right away. Scanner sessions
       // already show the run and its results; their prompt is hidden and starts the Lead's analysis.
@@ -185,7 +202,8 @@ export default function Research() {
 
   async function send(text: string, sid: number | null = sessionId, attachments: AttachmentInfo[] = [],
                       confirm: { proceed?: string; remember?: boolean; hidden?: boolean } = {}) {
-    if ((!text.trim() && !attachments.length) || busy) return;
+    if (!text.trim() && !attachments.length) return;
+    if (sid != null && (streaming.current.has(sid) || views[sid]?.busy)) return;
     setError(""); setFocusRunId(null); setPendingConfirm(null); setRestore(undefined);
     try {
       if (sid == null) {
@@ -195,88 +213,84 @@ export default function Research() {
         return; // the effect for the new session sends it
       }
       const target = sid;
-      streaming.current = target;
-      setBusy(true); setNow(Date.now());
-      if (!confirm.hidden) setMessages((m) => [...m, { role: "user", text, attachments }]);
+      // Everything below draws into this session's own view, whichever session is on screen.
+      const here = () => viewing.current === target;
+      streaming.current.add(target);
+      setNow(Date.now());
+      patchView(target, (v) => ({ busy: true, liveText: false, waitNote: null,
+                                  messages: confirm.hidden ? v.messages : [...v.messages, { role: "user", text, attachments }] }));
       requestAnimationFrame(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }));
 
       let startNewAnswer = true; // the Lead's text before a tool call is an interim note: replace it
       let keepPrevious = false;  // a new stage started: the previous stage's answer stays
       let scrolledToAnswer = false;
-      let detached = false; // the user opened another session: stop drawing this stream
       let needsConfirm = false;
       let listed = false;  // the question is saved (and titled) once the stream starts: list it now
       await sendMessage(target, text, (e: StreamEvent) => {
         if (!listed) {  // the question is saved: list the session, and show the model it's using
           listed = true; loadSessions();
-          api.get(`/sessions/${target}`).then((x) => { if (viewing.current === target) setSessionModel(x.lead_model_tool_id ?? null); })
+          api.get(`/sessions/${target}`).then((x) => patchView(target, { model: x.lead_model_tool_id ?? null }))
             .catch(() => {});
         }
-        if (viewing.current !== target) detached = true;
-        if (detached) return;
         if (e.type === "confirm_needed") {
-          // Some data sources are down: the question wasn't run. Ask the user first.
+          // Some data sources are down: the question wasn't run. Ask the user first. (It's saved
+          // on the server too, so a session you come back to asks again.)
           needsConfirm = true;
           const { type: _t, ...report } = e;
-          setPendingConfirm({ text, attachments, report, hidden: confirm.hidden });
-          if (!confirm.hidden) setMessages((m) => (m[m.length - 1]?.role === "user" ? m.slice(0, -1) : m));
+          if (here()) setPendingConfirm({ text, attachments, report, hidden: confirm.hidden });
+          if (!confirm.hidden) patchView(target, (v) => ({
+            messages: v.messages[v.messages.length - 1]?.role === "user" ? v.messages.slice(0, -1) : v.messages }));
           return;
         }
         if ((e.type === "text" || e.type === "thinking") && e.source === "lead") {
-          setMessages((m) => {
-            const copy = [...m];
-            if (startNewAnswer) {
-              if (!keepPrevious && copy[copy.length - 1]?.role === "assistant") copy.pop();
-              keepPrevious = false;
+          const begin = startNewAnswer, keep = keepPrevious;  // decided here, so the update below is pure
+          if (begin) { startNewAnswer = false; keepPrevious = false; }
+          patchView(target, (v) => {
+            const copy = [...v.messages];
+            if (begin) {
+              if (!keep && copy[copy.length - 1]?.role === "assistant") copy.pop();
               copy.push({ role: "assistant", text: "", thinking: "" });
-              startNewAnswer = false;
             }
             const last = { ...copy[copy.length - 1] };
             if (e.type === "text") last.text += e.text; else last.thinking = (last.thinking ?? "") + e.text;
             copy[copy.length - 1] = last;
-            return copy;
+            return e.type === "text" ? { messages: copy, liveText: true } : { messages: copy };
           });
-          if (e.type === "text") {
-            setLiveText(true);
-            if (!scrolledToAnswer) { scrolledToAnswer = true; showLatestAnswer(); }
-          }
+          if (e.type === "text" && !scrolledToAnswer && here()) { scrolledToAnswer = true; showLatestAnswer(); }
         } else if (e.type === "tool_call" && e.source === "lead") {
           startNewAnswer = true;
           scrolledToAnswer = false;
-          setLiveText(false);
+          patchView(target, { liveText: false });
         } else if (e.type === "stage") {
           startNewAnswer = true; keepPrevious = true; scrolledToAnswer = false;
-          setLiveText(false);
+          patchView(target, { liveText: false });
           loadRuns(target);  // the finished stage's footer (model, cost) can show
         } else if (e.type === "error") {
           // Saved in the chat as a notice (shown when the session reloads below); the banner covers
           // the moment until then.
-          setError(e.message);
+          if (here()) setError(e.message);
         } else if (e.type === "waiting") {
-          setWaitNote({ message: e.message, until: Date.now() + e.seconds * 1000 });
+          patchView(target, { waitNote: { message: e.message, until: Date.now() + e.seconds * 1000 } });
         }
       }, attachments.map((a) => a.id), confirm);
-      if (streaming.current === target) streaming.current = null;
+      streaming.current.delete(target);
       if (needsConfirm) {
-        setBusy(false);
-        requestAnimationFrame(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }));
+        patchView(target, { busy: false });
+        if (here()) requestAnimationFrame(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }));
         return;
       }
       loadSessions();
-      if (viewing.current === target) {
-        // Reload from the server so the view matches exactly what was saved.
-        const s = await api.get(`/sessions/${target}`);
-        if (viewing.current === target) {
-          setMessages(s.messages);
-          setSessionModel(s.lead_model_tool_id ?? null);  // the picker shows what the next question will use
-          setBusy(!!s.running);
-          setLiveText(false);
-          await loadRuns(target);
-        }
-      }
+      // Reload from the server so the view matches exactly what was saved.
+      const s = await api.get(`/sessions/${target}`);
+      patchView(target, { messages: s.messages, model: s.lead_model_tool_id ?? null, busy: !!s.running,
+                          liveText: false, waitNote: null });
+      await loadRuns(target);
     } catch (err: any) {
-      if (streaming.current === sid) streaming.current = null;
-      if (viewing.current === sid) { setError(String(err.message ?? err)); setBusy(false); setLiveText(false); }
+      if (sid != null) {
+        streaming.current.delete(sid);
+        patchView(sid, { busy: false, liveText: false });
+      }
+      if (viewing.current === sid) setError(String(err.message ?? err));
     }
   }
 
@@ -287,8 +301,8 @@ export default function Research() {
   }
 
   async function changeModel(id: number | null) {
-    setSessionModel(id);
     if (sessionId == null) { setPendingModel(id); return; }
+    patchView(sessionId, { model: id });
     try { await api.patch(`/sessions/${sessionId}`, { lead_model_tool_id: id }); }
     catch (e: any) { setError(e.message); }
   }
@@ -299,7 +313,7 @@ export default function Research() {
     const s = await api.post("/sessions", { lead_model_tool_id: sessionModel });
     setPendingModel(null);  // used for this session; the next new chat starts on the default model
     viewing.current = s.id;
-    setLoadedId(s.id);  // known to be empty: the box stays at the top (and keeps what you typed)
+    patchView(s.id, { loaded: true });  // known to be empty: the box stays at the top (and keeps what you typed)
     createdHere.current = s.id;
     saveDraft(s.id, drafts.current.new ?? { text: "", files: [] });  // the new chat's draft is now this session's
     saveDraft(null, { text: "", files: [] });
@@ -349,7 +363,7 @@ export default function Research() {
   // question is sent it moves to the bottom for follow-ups. Skill and scanner sessions send their
   // prompt right away, so they keep it at the bottom (as does a session still loading).
   const fresh = messages.length === 0 && !busy && !pendingConfirm && !runKind && !(location.state as any)?.autoSend
-    && (sessionId == null || loadedId === sessionId);
+    && (sessionId == null || view.loaded);
   const composer = (
     <div className={`composer${fresh ? " composer-top" : ""}`}>
       <Composer
@@ -479,7 +493,7 @@ export default function Research() {
                 try {
                   await api.post(`/sessions/${sessionId}/pending/cancel`);
                   const s = await api.get(`/sessions/${sessionId}`);
-                  setMessages(s.messages);
+                  patchView(sessionId, { messages: s.messages });
                 } catch (e: any) { setError(e.message); }
               }} />
           )}
