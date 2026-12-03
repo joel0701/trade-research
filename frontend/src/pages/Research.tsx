@@ -189,6 +189,7 @@ export default function Research() {
     try {
       if (sid == null) {
         const s = await api.post("/sessions", { lead_model_tool_id: sessionModel });
+        setPendingModel(null);  // used for this session; the next new chat starts on the default model
         navigate(`/research/${s.id}`, { state: { autoSend: text } });
         return; // the effect for the new session sends it
       }
@@ -290,6 +291,7 @@ export default function Research() {
   async function ensureSession(): Promise<number> {
     if (viewing.current != null) return viewing.current;
     const s = await api.post("/sessions", { lead_model_tool_id: sessionModel });
+    setPendingModel(null);  // used for this session; the next new chat starts on the default model
     viewing.current = s.id;
     setLoadedId(s.id);  // known to be empty: the box stays at the top (and keeps what you typed)
     createdHere.current = s.id;

@@ -516,3 +516,5 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
 .msg.user:not(.run-card) { color: var(--prompt); }
 .msg.user:not(.run-card) :is(p, li, strong, em, h1, h2, h3, h4, td, th) { color: inherit; }
 .tl-tip-text.user { color: var(--prompt); }
+/* The box at the top of a new chat: its menus (model, skills) open downward, not off the top of the screen. */
+.composer-top .popover.up { bottom: auto; top: calc(100% + 8px); }
