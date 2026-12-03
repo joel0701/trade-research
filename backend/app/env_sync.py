@@ -61,6 +61,7 @@ def main(argv: list[str]) -> int:
         print(f"No .env yet. Create it with:  cp {example_path} {env_path}")
         return 1
     env = env_path.read_text()
+    print(f"Checking {env_path} against {example_path.name}")
     todo = missing_sections(env, example)
     if not todo:
         print(".env already has every section in .env.example. Nothing to add.")
@@ -76,7 +77,7 @@ def main(argv: list[str]) -> int:
     shutil.copy2(env_path, backup)
     stamp = f"# ── Added from .env.example on {datetime.now():%Y-%m-%d} ──"
     env_path.write_text(env.rstrip("\n") + "\n\n" + stamp + "\n\n" + "\n\n".join(todo) + "\n")
-    print(f"\nAdded. Backup of the previous file: {backup}")
+    print(f"\nAdded at the end of {env_path}. Backup of the previous file: {backup}")
     print("Fill in the keys you use, then restart the backend.")
     return 0
 
