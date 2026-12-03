@@ -68,3 +68,9 @@ export const Help = () => (
 export const Flask = () => (
   <svg {...base}><path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3" /><path d="M7.5 15h9" /></svg>
 );
+export const TrashIcon = () => (
+  <svg {...base}><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12.2A2 2 0 0 0 8.5 21h7a2 2 0 0 0 2-1.8L18.5 7M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7" /></svg>
+);
+export const MemoryIcon = () => (
+  <svg {...base}><rect x="3" y="7" width="18" height="10" rx="1.5" /><path d="M7 7v10M11 7v10M15 7v10M6 17v3M18 17v3M10 17v3M14 17v3" /></svg>
+);

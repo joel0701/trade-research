@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import DefaultModels from "../DefaultModels";
 import { api, Json } from "../api";
 import { Field, JsonField, MasterDetail, Toggle, useCrud } from "../admin";
@@ -138,6 +139,15 @@ export default function Tools() {
     try { return (localStorage.getItem("toolsTab") as Tab) || "sources"; } catch { return "sources"; }
   });
   const changeTab = (t: Tab) => { setTab(t); try { localStorage.setItem("toolsTab", t); } catch { /* ignore */ } };
+  // A link can open a tab directly, e.g. /tools?tab=trash from the header's Trash icon.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const t = params.get("tab") as Tab | null;
+    if (t && ["sources", "connections", "models", "lists", "trash"].includes(t)) {
+      changeTab(t);
+      setParams({}, { replace: true });
+    }
+  }, [params]);
 
   const tools = useCrud("/tools");
   const connections = useCrud("/connections");

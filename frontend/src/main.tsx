@@ -8,6 +8,7 @@ window.addEventListener("unhandledrejection", (e) => reportError(`Unhandled prom
   e.reason?.stack ?? ""));
 import { Chevron, Flask, Gear, Help, Moon, Sun, Users, Wrench } from "./icons";
 import Logo from "./Logo";
+import HeaderStatus from "./HeaderStatus";
 import { usePopover } from "./Composer";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -88,15 +89,18 @@ function App() {
           <a className="brand" href="/research" onClick={(e) => { e.preventDefault(); navigate(lastSessionPath()); }}>
             <Logo size={30} /><span>Trade <b>Research</b></span>
           </a>
-          {mock && (
-            <span className="mock-badge" title="Test mode: answers are canned and free; data tools still run. Turn it off in the profile menu.">
-              TEST MODE
-            </span>
-          )}
-          <a className="support-link" href="/support.html" target="_blank" rel="noreferrer"
-             title="Documentation: how the app works, its settings and configuration">
-            <Help /><span>Support</span>
-          </a>
+          <div className="appbar-right">
+            {mock && (
+              <span className="mock-badge" title="Test mode: answers are canned and free; data tools still run. Turn it off in the profile menu.">
+                TEST MODE
+              </span>
+            )}
+            <HeaderStatus />
+            <a className="support-link" href="/support.html" target="_blank" rel="noreferrer"
+               title="Documentation: how the app works, its settings and configuration">
+              <Help /><span>Support</span>
+            </a>
+          </div>
           <ProfileMenu />
         </div>
         <nav className="topnav">

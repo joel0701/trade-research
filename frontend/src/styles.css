@@ -555,3 +555,22 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
                   flex-wrap: wrap; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--raised); }
 .trash-row input[type="checkbox"], .trash-bulk input[type="checkbox"] { width: auto; flex: 0 0 auto; margin: 0; }
 .trash-filters input[type="number"] { width: 70px; flex: 0 0 auto; }
+
+/* Header: test mode badge, memory, Trash link, Support */
+.appbar-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.appbar-right .mock-badge { margin-left: 0; margin-right: 4px; }
+.header-chip { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; padding: 5px 10px;
+               border-radius: 999px; border: 1px solid transparent; background: none; cursor: pointer; position: relative; }
+.header-chip:hover, .header-chip.active { color: var(--text); border-color: var(--border); background: var(--hover); }
+.header-chip span { font-variant-numeric: tabular-nums; }
+.trash-count { position: absolute; top: -2px; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+               background: var(--tone-amber); color: #1a1205; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.header-mem { position: relative; }
+.header-mem-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 320px; padding: 12px 14px;
+                  background: var(--raised); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.header-mem-pop table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+.header-mem-pop td { padding: 3px 0; }
+.header-mem-pop td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.header-mem-pop tr.total td { border-top: 1px solid var(--border); font-weight: 600; padding-top: 5px; }
+.header-mem-pop p { margin: 0; }
+@media (max-width: 600px) { .support-link span, .header-chip.trash-link + .support-link span { display: none; } .header-mem-pop { right: -60px; width: min(320px, calc(100vw - 32px)); } }

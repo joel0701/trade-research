@@ -106,6 +106,7 @@
   <a href="#data-sources">Data sources &amp; connections</a>
   <a href="#stock-lists">Stock lists</a>
   <a href="#trash">Trash</a>
+  <a href="#memory">Memory use</a>
   <a href="#ibkr">Interactive Brokers</a>
   <a href="#unavailable">Unavailable sources prompt</a>
   <a href="#settings">Profile &amp; settings</a>
@@ -412,9 +413,21 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
   </ul>
 </section>
 
+<section id="memory">
+  <h2>Memory use (header)</h2>
+  <p>The chip next to the trash icon shows the RAM the app is using right now, refreshed every 10 seconds. Click it for the breakdown:</p>
+  <ul>
+    <li><b>Backend:</b> the Python server, including the <code>--reload</code> watcher that restarts it.</li>
+    <li><b>Helpers it started:</b> e.g. MCP data-source servers it runs (shown when there are any).</li>
+    <li><b>Frontend dev server:</b> <code>npm run dev</code> (Vite), when it's running from the app's <code>frontend</code> folder.</li>
+    <li><b>This browser tab:</b> the page's JavaScript memory (Chrome and Edge only).</li>
+  </ul>
+  <p>Not included: local model apps such as Ollama or LM Studio, and the browser itself.</p>
+</section>
+
 <section id="trash">
   <h2>Trash</h2>
-  <p>Profile menu → <b>Tools → Trash</b>. Sessions you delete in Research come here instead of being removed.</p>
+  <p>Profile menu → <b>Tools → Trash</b>, or the trash icon in the header (next to Support; the badge is how many sessions are in it). Sessions you delete in Research come here instead of being removed.</p>
   <ul>
     <li><b>Review:</b> click a session to read its conversation. <b>Restore and open</b> puts it back in Research.</li>
     <li><b>Find:</b> search titles and conversation text, and filter by age: deleted, or last active, more than N days ago.</li>

@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { api, Json } from "../api";
 import { Markdown } from "../DataTable";
 import { useConfirm } from "../confirm";
+import { refreshHeaderStatus } from "../HeaderStatus";
 import { useSettings } from "../settings";
 
 type Item = { id: number; title: string; origin: string; created_at: string; updated_at: string; deleted_at: string;
@@ -45,6 +46,7 @@ export default function Trash({ header }: { header: React.ReactNode }) {
     try {
       const r = await api.get<{ items: Item[]; usage: Usage }>(`/trash?${params}`);
       setItems(r.items); setUsage(r.usage); setError("");
+      refreshHeaderStatus();
       // Keep only selections that still match the filters, so a bulk action never touches hidden rows.
       setPicked((p) => new Set([...p].filter((id) => r.items.some((i) => i.id === id))));
     } catch (e: any) { setError(e.message); }

@@ -1,5 +1,6 @@
 /** Research session list with a right-click menu (Rename, Delete) and inline renaming. */
 import { useEffect, useRef, useState } from "react";
+import { refreshHeaderStatus } from "./HeaderStatus";
 import { api } from "./api";
 import { useConfirm } from "./confirm";
 
@@ -75,6 +76,7 @@ export default function SessionList({ sessions, activeId, onOpen, onChanged, onD
     try {
       await api.del(`/sessions/${s.id}`);
       onDeleted(s.id);
+      refreshHeaderStatus();
     } catch (e: any) { onError(e.message); }
   }
 
