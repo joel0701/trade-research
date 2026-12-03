@@ -416,5 +416,6 @@ async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool],
     task = asyncio.create_task(work())
     _running.add(task)
     task.add_done_callback(_running.discard)
+    yield {"type": "started"}  # the question is saved and titled: the page can list the session now
     while (event := await queue.get()) is not None:
         yield event

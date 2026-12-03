@@ -175,7 +175,9 @@ export default function Research() {
       let scrolledToAnswer = false;
       let detached = false; // the user opened another session: stop drawing this stream
       let needsConfirm = false;
+      let listed = false;  // the question is saved (and titled) once the stream starts: list it now
       await sendMessage(target, text, (e: StreamEvent) => {
+        if (!listed) { listed = true; loadSessions(); }
         if (viewing.current !== target) detached = true;
         if (detached) return;
         if (e.type === "confirm_needed") {
