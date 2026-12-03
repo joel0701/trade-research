@@ -31,9 +31,10 @@ type SessionView = {
   model: number | null;  // the session's Lead model (null = the Lead's default)
   runKind: "skill" | "scanner" | null;  // session started by a skill or scanner
   runName: string;
+  trashed: boolean;   // deleted: it's in Tools → Trash (opened from an old link)
 };
 const EMPTY_VIEW: SessionView = { messages: [], loaded: false, busy: false, liveText: false, waitNote: null, runs: [],
-                                  model: null, runKind: null, runName: "" };
+                                  model: null, runKind: null, runName: "", trashed: false };
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -179,7 +180,7 @@ export default function Research() {
       // A session this page is streaming keeps its live messages (the saved ones lag behind).
       const live = streaming.current.has(sessionId);
       patchView(sessionId, {
-        loaded: true, runKind: s.run_kind ?? null, runName: s.run_name ?? "", model: s.lead_model_tool_id ?? null,
+        loaded: true, trashed: !!s.deleted_at, runKind: s.run_kind ?? null, runName: s.run_name ?? "", model: s.lead_model_tool_id ?? null,
         ...(live ? {} : { messages: s.messages, busy: !!s.running, ...(s.running ? {} : { liveText: false, waitNote: null }) }),
       });
       if (viewing.current !== sessionId) return;
@@ -362,7 +363,7 @@ export default function Research() {
   // A new chat you started yourself, with nothing asked yet: the box goes at the top. Once a
   // question is sent it moves to the bottom for follow-ups. Skill and scanner sessions send their
   // prompt right away, so they keep it at the bottom (as does a session still loading).
-  const fresh = messages.length === 0 && !busy && !pendingConfirm && !runKind && !(location.state as any)?.autoSend
+  const fresh = messages.length === 0 && !busy && !view.trashed && !pendingConfirm && !runKind && !(location.state as any)?.autoSend
     && (sessionId == null || view.loaded);
   const composer = (
     <div className={`composer${fresh ? " composer-top" : ""}`}>
@@ -499,7 +500,19 @@ export default function Research() {
           )}
           {error && <div className="msg error">{error}</div>}
         </div>
-        {!fresh && composer}
+        {view.trashed ? (
+          <div className="trashed-banner" role="status">
+            <span>This session is in Trash. Restore it to ask follow-up questions.</span>
+            <button className="primary" onClick={async () => {
+              if (sessionId == null) return;
+              try {
+                await api.post("/trash/restore", { ids: [sessionId] });
+                patchView(sessionId, { trashed: false });
+                loadSessions();
+              } catch (e: any) { setError(e.message); }
+            }}>Restore</button>
+          </div>
+        ) : !fresh && composer}
       </section>
       {draftingSkill && sessionId != null && (
         <SkillDraftDialog sessionId={sessionId} models={models} onClose={() => setDraftingSkill(false)} onSaved={reloadSkills} />

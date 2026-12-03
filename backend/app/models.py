@@ -130,6 +130,9 @@ class ChatSession(SQLModel, table=True):
     pending_confirm: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=now, sa_type=UTCDateTime)
     updated_at: datetime = Field(default_factory=now, sa_type=UTCDateTime)
+    # Set when the session is deleted in Research: it's in Trash (Tools → Trash) until restored or
+    # deleted permanently.
+    deleted_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
 
 
 class Message(SQLModel, table=True):

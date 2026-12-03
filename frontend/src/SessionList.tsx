@@ -68,8 +68,9 @@ export default function SessionList({ sessions, activeId, onOpen, onChanged, onD
 
   async function remove(s: SessionRow) {
     setMenu(null);
-    const ok = await confirm({ title: "Delete this session?", confirmLabel: "Delete", danger: true,
-                               message: `"${s.title}" and its trace will be permanently removed.` });
+    const ok = await confirm({ title: "Move this session to Trash?", confirmLabel: "Move to Trash",
+                               message: `"${s.title}" moves to Tools → Trash, where you can review it, restore it, `
+                                 + "or delete it permanently." });
     if (!ok) return;
     try {
       await api.del(`/sessions/${s.id}`);

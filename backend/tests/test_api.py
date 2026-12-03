@@ -43,9 +43,10 @@ def test_rename_and_delete_session():
         sid = c.post("/api/sessions", json={}).json()["id"]
         assert c.patch(f"/api/sessions/{sid}", json={"title": "NVDA earnings"}).json()["title"] == "NVDA earnings"
         assert any(s["id"] == sid and s["title"] == "NVDA earnings" for s in c.get("/api/sessions").json())
-        assert c.delete(f"/api/sessions/{sid}").json() == {"ok": True}
-        assert c.get(f"/api/sessions/{sid}").status_code == 404
+        assert c.delete(f"/api/sessions/{sid}").json() == {"ok": True, "trashed": True}  # to Trash
         assert all(s["id"] != sid for s in c.get("/api/sessions").json())
+        assert c.post("/api/trash/purge", json={"ids": [sid]}).json()["deleted"] == 1  # then for good
+        assert c.get(f"/api/sessions/{sid}").status_code == 404
         assert c.patch(f"/api/sessions/{sid}", json={"title": "  "}).status_code == 404  # already deleted
 
 

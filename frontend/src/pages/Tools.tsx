@@ -4,8 +4,9 @@ import { api, Json } from "../api";
 import { Field, JsonField, MasterDetail, Toggle, useCrud } from "../admin";
 import { PRICING, PricingIcon, PricingLegend } from "../Pricing";
 import StockLists from "./StockLists";
+import Trash from "./Trash";
 
-type Tab = "sources" | "connections" | "models" | "lists";
+type Tab = "sources" | "connections" | "models" | "lists" | "trash";
 type Capability = { slug: string; label: string; hint: string };
 type Status = { id: number; available: boolean; reason: string | null; pricing?: string };
 
@@ -28,7 +29,7 @@ const MODEL_HELP = 'LLM. Config: {"provider": anthropic|openai|google|meta|xai|m
   + '"show_thinking". Other vendors: "params" (extra request fields). The vendor\'s API key goes in .env.';
 
 function Tabs({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
-  const tabs: [Tab, string][] = [["sources", "Data sources"], ["connections", "Connections"], ["models", "Models"], ["lists", "Stock lists"]];
+  const tabs: [Tab, string][] = [["sources", "Data sources"], ["connections", "Connections"], ["models", "Models"], ["lists", "Stock lists"], ["trash", "Trash"]];
   return (
     <div className="tabs" role="tablist">
       {tabs.map(([t, label]) => (
@@ -211,6 +212,7 @@ export default function Tools() {
   }
 
   if (tab === "lists") return <StockLists header={tabs} />;
+  if (tab === "trash") return <Trash header={tabs} />;
 
   if (tab === "models") {
     return (

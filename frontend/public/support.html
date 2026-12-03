@@ -105,6 +105,7 @@
   <a href="#local-models">Local models</a>
   <a href="#data-sources">Data sources &amp; connections</a>
   <a href="#stock-lists">Stock lists</a>
+  <a href="#trash">Trash</a>
   <a href="#ibkr">Interactive Brokers</a>
   <a href="#unavailable">Unavailable sources prompt</a>
   <a href="#settings">Profile &amp; settings</a>
@@ -172,7 +173,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 <section id="research">
   <h2>Research sessions</h2>
   <ul>
-    <li><b>New research</b> starts a session. Sessions are listed on the left; right-click one to rename or delete it.</li>
+    <li><b>New research</b> starts a session. Sessions are listed on the left; right-click one to rename or delete it. Deleting moves it to <a href="#trash">Trash</a>.</li>
     <li><b>Model picker</b> (bottom left of the box): the Lead's model for this session. Only models that are usable are listed: vendors with an API key, and local models you added while their server runs. Local models show a <i>loaded</i> / <i>not loaded</i> badge.</li>
     <li><b>Attach</b> PDFs, images or text files. Documents are visible to the Lead, who passes relevant excerpts to specialists.</li>
     <li><b>Skills</b> button: run a skill from inside a session.</li>
@@ -408,6 +409,18 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <li><b>No AI model for refreshing:</b> refreshing downloads the file or table and reads the ticker column, so it costs nothing.</li>
     <li><b>If both sources fail</b>, the last saved list is used and the run says so; the error is shown on the list.</li>
     <li><b>In questions and skills:</b> the Lead has a <i>stock list</i> tool. Lists are found by name, by the part before the brackets, or by ETF symbol ("S&amp;P 500", "SPY", "S&amp;P 500 (SPY)").</li>
+  </ul>
+</section>
+
+<section id="trash">
+  <h2>Trash</h2>
+  <p>Profile menu → <b>Tools → Trash</b>. Sessions you delete in Research come here instead of being removed.</p>
+  <ul>
+    <li><b>Review:</b> click a session to read its conversation. <b>Restore and open</b> puts it back in Research.</li>
+    <li><b>Find:</b> search titles and conversation text, and filter by age: deleted, or last active, more than N days ago.</li>
+    <li><b>Bulk:</b> tick sessions (or <b>Select all</b> shown, which follows the search and filter) and <b>Restore</b> or <b>Delete permanently</b>. Permanent deletion removes the messages, trace and attached files and can't be undone.</li>
+    <li><b>Space:</b> the bar shows about how much of the database the sessions in Trash use. Deleting doesn't shrink the database file (new data reuses the space); <b>Compact database</b> appears when there's unused space to give back to the disk.</li>
+    <li>A session in Trash opened from an old link shows a banner with <b>Restore</b>; you can't ask follow-ups until it's restored.</li>
   </ul>
 </section>
 

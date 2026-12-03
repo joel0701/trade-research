@@ -99,4 +99,5 @@ def test_attachments_reach_claude_and_show_in_chat(monkeypatch):
         ask(c, sid, {"attachment_ids": [other["id"]]})
         assert c.post(f"/api/sessions/{sid}/messages", json={"text": "  "}).status_code == 422
 
-        assert c.delete(f"/api/sessions/{sid}").json() == {"ok": True}
+        assert c.delete(f"/api/sessions/{sid}").json()["trashed"] is True
+        assert c.post("/api/trash/purge", json={"ids": [sid]}).json()["deleted"] == 1

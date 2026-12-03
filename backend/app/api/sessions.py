@@ -111,7 +111,8 @@ def _visible_messages(db: Session, session_id: int) -> list[dict[str, Any]]:
 
 @router.get("")
 def list_sessions(db: Session = Depends(get_session)) -> list[dict[str, Any]]:
-    rows = db.exec(select(ChatSession).order_by(ChatSession.updated_at.desc())).all()
+    rows = db.exec(select(ChatSession).where(ChatSession.deleted_at == None)  # noqa: E711 (not in Trash)
+                   .order_by(ChatSession.updated_at.desc())).all()
     return [{**r.model_dump(mode="json"), "running": r.id in ACTIVE_SESSIONS} for r in rows]
 
 
@@ -211,18 +212,33 @@ def download_attachment(session_id: int, attachment_id: int, db: Session = Depen
 
 @router.delete("/{session_id}")
 def delete_chat(session_id: int, db: Session = Depends(get_session)) -> dict[str, bool]:
+    """Move the session to Trash (Tools → Trash restores it or deletes it permanently)."""
     if session_id in ACTIVE_SESSIONS:
         raise HTTPException(409, "Wait for this session to finish before deleting it.")
-    atts = db.exec(select(Attachment).where(Attachment.session_id == session_id)).all()
-    delete_files(atts)
-    db.exec(delete(Attachment).where(Attachment.session_id == session_id))
-    db.exec(delete(Message).where(Message.session_id == session_id))
-    db.exec(delete(Run).where(Run.session_id == session_id))
     chat = db.get(ChatSession, session_id)
-    if chat:
-        db.delete(chat)
+    if chat is None:
+        raise HTTPException(404)
+    if chat.deleted_at is None:
+        chat.deleted_at = now()
+        db.add(chat)
+        db.commit()
+    return {"ok": True, "trashed": True}
+
+
+def purge_sessions(db: Session, ids: list[int]) -> int:
+    """Delete sessions for good: messages, trace and attached files. Returns how many."""
+    ids = [i for i in ids if i not in ACTIVE_SESSIONS]
+    if not ids:
+        return 0
+    atts = db.exec(select(Attachment).where(Attachment.session_id.in_(ids))).all()
+    delete_files(atts)
+    db.exec(delete(Attachment).where(Attachment.session_id.in_(ids)))
+    db.exec(delete(Message).where(Message.session_id.in_(ids)))
+    db.exec(delete(Run).where(Run.session_id.in_(ids)))
+    n = len(db.exec(select(ChatSession.id).where(ChatSession.id.in_(ids))).all())
+    db.exec(delete(ChatSession).where(ChatSession.id.in_(ids)))
     db.commit()
-    return {"ok": True}
+    return n
 
 
 @router.put("/{session_id}/messages/{message_id}/feedback")
@@ -356,6 +372,8 @@ async def send(session_id: int, body: SendMessage, db: Session = Depends(get_ses
         raise HTTPException(404)
     if session_id in ACTIVE_SESSIONS:
         raise HTTPException(409, "This session is still working on the previous question.")
+    if chat.deleted_at is not None:
+        raise HTTPException(409, "This session is in Trash. Restore it to ask more.")
     if not body.text.strip() and not body.attachment_ids:
         raise HTTPException(422, "Type a question or attach a file.")
     text = body.text.strip() or "Please analyse the attached document(s)."
