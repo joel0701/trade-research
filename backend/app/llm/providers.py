@@ -76,6 +76,8 @@ class Provider:
     stream_usage: bool = True  # supports stream_options={"include_usage": True}
     alt_key_envs: tuple[str, ...] = ()
     local: bool = False  # a server on this machine or network: no key, available while it answers
+    # Thinking models that want their reasoning_content sent back with tool-call turns (Kimi).
+    echo_reasoning: bool = False
 
     def key(self) -> str | None:
         if self.local:
@@ -108,6 +110,8 @@ PROVIDERS: dict[str, Provider] = {p.slug: p for p in [
              stream_usage=False),
     Provider("deepseek", "DeepSeek", "DEEPSEEK_API_KEY", "openai_compat", "https://api.deepseek.com/v1",
              "DEEPSEEK_BASE_URL"),
+    Provider("moonshot", "Moonshot (Kimi)", "MOONSHOT_API_KEY", "openai_compat", "https://api.moonshot.ai/v1",
+             "MOONSHOT_BASE_URL", alt_key_envs=("KIMI_API_KEY",), echo_reasoning=True),
     Provider("ollama", "Ollama (local)", "", "openai_compat", "http://localhost:11434/v1", "OLLAMA_BASE_URL", local=True),
     Provider("lmstudio", "LM Studio (local)", "", "openai_compat", "http://localhost:1234/v1", "LMSTUDIO_BASE_URL",
              local=True),

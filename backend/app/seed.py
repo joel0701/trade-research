@@ -387,6 +387,13 @@ MODELS = [
          config={"provider": "mistral", "model_id": "mistral-large-latest", "max_tokens": 16000, "params": {}}),
     dict(slug="deepseek", name="DeepSeek Chat", description="DeepSeek's general model.",
          config={"provider": "deepseek", "model_id": "deepseek-chat", "max_tokens": 8000, "params": {}}),
+    # Kimi prices from Moonshot's pricing page (December 2026); check platform.moonshot.ai and edit in Tools.
+    dict(slug="kimi", name="Kimi K3", description="Moonshot AI's flagship Kimi model (thinking, tool use).",
+         config={"provider": "moonshot", "model_id": "kimi-k3", "max_tokens": 32000, "params": {},
+                 "price_input": 3, "price_output": 15, "price_cache_read": 0.3}),
+    dict(slug="kimi_k2", name="Kimi K2.6", description="Cheaper Kimi model for specialists and simple lookups.",
+         config={"provider": "moonshot", "model_id": "kimi-k2.6", "max_tokens": 16000, "params": {},
+                 "price_input": 0.95, "price_output": 4}),
 ]
 
 

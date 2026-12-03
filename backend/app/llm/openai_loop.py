@@ -1,4 +1,4 @@
-"""Agent loop for OpenAI-compatible vendors (OpenAI, Gemini, Grok, Llama, Mistral, DeepSeek).
+"""Agent loop for OpenAI-compatible vendors (OpenAI, Gemini, Grok, Llama, Mistral, DeepSeek, Kimi).
 
 Same contract as app.agents.loop.run_agent: streams text to the UI, runs client-side
 tools in parallel, and reports every new message in the stored (Anthropic block) format.
@@ -9,7 +9,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from app.config import MAX_LOOP_ITERATIONS
-from app.llm.convert import VENDOR_EXTRA, openai_call, safe_tool_id, to_openai_messages, to_openai_tools, vendor_extra
+from app.llm.convert import VENDOR_EXTRA, VENDOR_REASONING, openai_call, safe_tool_id, to_openai_messages, to_openai_tools, vendor_extra
 from app.llm.providers import Provider
 from app.llm.rate_limit import MAX_RETRIES, MAX_WAIT, RateLimited, explain, is_daily_or_billing, is_rate_limit, retry_after
 
@@ -66,7 +66,7 @@ async def run_agent_openai(*, provider: Provider, model: "ModelConfig", system: 
                            on_message: "OnMessage | None", stream_text: bool, max_iterations: int,
                            source: str, result: "LoopResult") -> "LoopResult":
     client = openai_client(provider)
-    chat = to_openai_messages(system, messages)
+    chat = to_openai_messages(system, messages, echo_reasoning=provider.echo_reasoning)
     tools = to_openai_tools(toolbox.definitions)
     skipped = [d.get("name") for d in toolbox.definitions if "input_schema" not in d]
     if skipped:
@@ -80,6 +80,7 @@ async def run_agent_openai(*, provider: Provider, model: "ModelConfig", system: 
 
     for _ in range(min(max_iterations, MAX_LOOP_ITERATIONS)):
         text_parts: list[str] = []
+        reasoning_parts: list[str] = []
         calls: dict[int, dict[str, Any]] = {}
         finish = None
         usage = None
@@ -100,6 +101,9 @@ async def run_agent_openai(*, provider: Provider, model: "ModelConfig", system: 
                 usage = chunk.usage
             for choice in chunk.choices or []:
                 d = choice.delta
+                rc = getattr(d, "reasoning_content", None) or (getattr(d, "model_extra", None) or {}).get("reasoning_content")
+                if isinstance(rc, str) and rc:
+                    reasoning_parts.append(rc)
                 if getattr(d, "content", None):
                     text_parts.append(d.content)
                     if stream_text:
@@ -130,13 +134,17 @@ async def run_agent_openai(*, provider: Provider, model: "ModelConfig", system: 
                               "input": args if isinstance(args, dict) else {"value": args},
                               **({VENDOR_EXTRA: slot["extra"]} if slot["extra"] else {})})
 
-        content = ([{"type": "text", "text": text}] if text else []) + tool_uses
+        reasoning = "".join(reasoning_parts)
+        keep_reasoning = bool(provider.echo_reasoning and reasoning and tool_uses)
+        content = (([{"type": VENDOR_REASONING, "text": reasoning}] if keep_reasoning else [])
+                   + ([{"type": "text", "text": text}] if text else []) + tool_uses)
         messages.append({"role": "assistant", "content": content})
         if on_message:
             on_message("assistant", content, bool(text.strip()), {
                 "input_tokens": getattr(usage, "prompt_tokens", 0) if usage else 0,
                 "output_tokens": getattr(usage, "completion_tokens", 0) if usage else 0})
         chat.append({"role": "assistant", "content": text or None,
+                     **({"reasoning_content": reasoning} if keep_reasoning else {}),
                      **({"tool_calls": [openai_call(t) for t in tool_uses]} if tool_uses else {})})
         result.stop_reason = finish
         if text:

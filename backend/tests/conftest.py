@@ -10,7 +10,7 @@ os.environ["LOG_DIR"] = f"{_tmp}/logs"
 os.environ["CACHE_DIR"] = f"{_tmp}/cache"
 # Only Anthropic is "configured" in tests unless a test sets another vendor's key.
 for _k in ("OPENAI_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "LLAMA_API_KEY", "XAI_API_KEY",
-           "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+           "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "MOONSHOT_API_KEY", "KIMI_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
     os.environ.pop(_k, None)
 
 

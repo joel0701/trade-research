@@ -314,12 +314,13 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
   <table>
     <tr><th>Vendor</th><th>Key in .env</th><th>Notes</th></tr>
     <tr><td>Anthropic (Claude)</td><td><code>ANTHROPIC_API_KEY</code></td><td>Full features: web search/fetch tools, thinking, refusal fallbacks.</td></tr>
-    <tr><td>OpenAI</td><td><code>OPENAI_API_KEY</code></td><td rowspan="6">Called through OpenAI-compatible endpoints. Claude-only features are skipped; PDFs are sent as extracted text.</td></tr>
+    <tr><td>OpenAI</td><td><code>OPENAI_API_KEY</code></td><td rowspan="7">Called through OpenAI-compatible endpoints. Claude-only features are skipped; PDFs are sent as extracted text.</td></tr>
     <tr><td>Google (Gemini)</td><td><code>GOOGLE_API_KEY</code></td></tr>
     <tr><td>Meta (Llama API)</td><td><code>LLAMA_API_KEY</code></td></tr>
     <tr><td>xAI (Grok)</td><td><code>XAI_API_KEY</code></td></tr>
     <tr><td>Mistral</td><td><code>MISTRAL_API_KEY</code></td></tr>
     <tr><td>DeepSeek</td><td><code>DEEPSEEK_API_KEY</code></td></tr>
+    <tr><td>Moonshot (Kimi)</td><td><code>MOONSHOT_API_KEY</code></td></tr>
     <tr><td>Local servers</td><td>none</td><td>Ollama, LM Studio, MLX, any OpenAI-compatible server. See <a href="#local-models">Local models</a>.</td></tr>
   </table>
   <h3>Model config</h3>
@@ -450,7 +451,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
   <p>Secrets and machine settings live in <code>.env</code> at the project root (never in the database). Restart the backend after changes.</p>
   <div class="wrap"><table>
     <tr><th>Variable</th><th>Purpose</th><th>Default</th></tr>
-    <tr><td><code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>, <code>GOOGLE_API_KEY</code>, <code>LLAMA_API_KEY</code>, <code>XAI_API_KEY</code>, <code>MISTRAL_API_KEY</code>, <code>DEEPSEEK_API_KEY</code></td><td>Vendor keys; a vendor's models are available only when its key is set.</td><td>empty</td></tr>
+    <tr><td><code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>, <code>GOOGLE_API_KEY</code>, <code>LLAMA_API_KEY</code>, <code>XAI_API_KEY</code>, <code>MISTRAL_API_KEY</code>, <code>DEEPSEEK_API_KEY</code>, <code>MOONSHOT_API_KEY</code></td><td>Vendor keys; a vendor's models are available only when its key is set.</td><td>empty</td></tr>
     <tr><td><code>*_BASE_URL</code> (e.g. <code>OPENAI_BASE_URL</code>)</td><td>Override a vendor endpoint (proxy, Azure…).</td><td>vendor default</td></tr>
     <tr><td><code>SEC_USER_AGENT</code></td><td>Required by the SEC: app name and your contact email.</td><td>empty</td></tr>
     <tr><td><code>MASSIVE_API_KEY</code>, <code>MASSIVE_BASE_URL</code></td><td>Massive.com access.</td><td>empty; api.massive.com</td></tr>

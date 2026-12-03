@@ -53,7 +53,7 @@ def _user_parts(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return parts
 
 
-def to_openai_messages(system: str, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def to_openai_messages(system: str, messages: list[dict[str, Any]], echo_reasoning: bool = False) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = [{"role": "system", "content": system}]
     for m in messages:
         content = m["content"]
@@ -81,6 +81,9 @@ def to_openai_messages(system: str, messages: list[dict[str, Any]]) -> list[dict
             msg: dict[str, Any] = {"role": "assistant", "content": text or None}
             if calls:
                 msg["tool_calls"] = calls
+                reasoning = "".join(b.get("text", "") for b in content if b.get("type") == VENDOR_REASONING)
+                if echo_reasoning and reasoning:
+                    msg["reasoning_content"] = reasoning
             out.append(msg)
         elif m["role"] == "system":
             out.append({"role": "system", "content": _tool_result_text(content)})
@@ -92,6 +95,9 @@ def to_openai_messages(system: str, messages: list[dict[str, Any]]) -> list[dict
 # after a tool call is rejected. Kept on the stored tool_use block under this key, and removed
 # before a conversation is sent to Claude (see strip_vendor_extra).
 VENDOR_EXTRA = "vendor_extra"
+# A thinking model's reasoning before a tool call, for vendors that want it sent back (Kimi). Stored
+# as its own block in the assistant message; other vendors and Claude never see it.
+VENDOR_REASONING = "vendor_reasoning"
 
 
 def vendor_extra(tool_call_delta: Any) -> dict[str, Any] | None:
@@ -112,13 +118,19 @@ def openai_call(block: dict[str, Any]) -> dict[str, Any]:
     return call
 
 
+def _vendor_only(b: Any) -> bool:
+    return isinstance(b, dict) and (VENDOR_EXTRA in b or b.get("type") == VENDOR_REASONING)
+
+
 def strip_vendor_extra(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The conversation without other vendors' tool-call extras (Claude rejects unknown fields)."""
-    if not any(isinstance(m.get("content"), list) and any(isinstance(b, dict) and VENDOR_EXTRA in b for b in m["content"])
-               for m in messages):
+    """The conversation without other vendors' tool-call extras and reasoning blocks (Claude rejects
+    unknown fields and block types)."""
+    if not any(isinstance(m.get("content"), list) and any(_vendor_only(b) for b in m["content"]) for m in messages):
         return messages
     return [{**m, "content": [{k: v for k, v in b.items() if k != VENDOR_EXTRA} if isinstance(b, dict) else b
-                              for b in m["content"]]} if isinstance(m.get("content"), list) else m
+                              for b in m["content"]
+                              if not (isinstance(b, dict) and b.get("type") == VENDOR_REASONING)]}
+            if isinstance(m.get("content"), list) else m
             for m in messages]
 
 

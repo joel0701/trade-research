@@ -153,7 +153,7 @@ also turns it on, and then the toggle can't turn it off.
 ### LLM vendors
 
 Keys for each vendor go in `.env`, organized by vendor in `.env.example`: Anthropic, OpenAI,
-Google (Gemini), Meta (Llama API), xAI (Grok), Mistral and DeepSeek. **Only models whose vendor
+Google (Gemini), Meta (Llama API), xAI (Grok), Mistral, DeepSeek and Moonshot (Kimi). **Only models whose vendor
 key is set appear in the model picker**; Team and Tools flag models without a key.
 
 Claude models use the Anthropic SDK. All other vendors are called through their

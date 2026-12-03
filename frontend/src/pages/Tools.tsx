@@ -22,7 +22,7 @@ const CONNECTION_KIND_HELP: Record<string, string> = {
   none: "No setup needed.",
 };
 
-const MODEL_HELP = 'LLM. Config: {"provider": anthropic|openai|google|meta|xai|mistral|deepseek|ollama|lmstudio|mlx|local, "model_id", "max_tokens", '
+const MODEL_HELP = 'LLM. Config: {"provider": anthropic|openai|google|meta|xai|mistral|deepseek|moonshot|ollama|lmstudio|mlx|local, "model_id", "max_tokens", '
   + '"price_input", "price_output", "price_cache_read" (USD per million tokens)}. Claude only: "effort", "fallbacks", '
   + '"show_thinking". Other vendors: "params" (extra request fields). The vendor\'s API key goes in .env.';
 
