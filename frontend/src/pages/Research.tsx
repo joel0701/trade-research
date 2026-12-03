@@ -36,7 +36,13 @@ export default function Research() {
   // A question held back because some data sources are unavailable (see UnavailablePrompt).
   const [pendingConfirm, setPendingConfirm] = useState<
     { text: string; attachments: AttachmentInfo[]; report: UnavailableReport; hidden?: boolean } | null>(null);
-  const [restore, setRestore] = useState<{ text: string; nonce: number } | undefined>();
+  // Text to put in the box (a picked suggestion, or a question put back after Cancel), for the
+  // session it belongs to only.
+  const [restore, setRestore] = useState<{ text: string; nonce: number; sid: number | null } | undefined>();
+  // A fresh box for each session you open, so text typed or picked in one never shows in another.
+  // The box that just created this session (e.g. by attaching a file) keeps its text.
+  const [boxKey, setBoxKey] = useState(0);
+  const createdHere = useRef<number | null>(null);
   const left = usePanelWidth("panel.sidebar", 260, 180, 480);
   const right = usePanelWidth("panel.trace", 420, 280, 820);
   const [skills, setSkills] = useState<Json[]>([]);
@@ -122,6 +128,8 @@ export default function Research() {
 
   useEffect(() => {
     setError(""); setFocusRunId(null); setRuns([]); setBusy(false); setLiveText(false); setPendingConfirm(null);
+    setRestore((r) => (r && r.sid === sessionId ? r : undefined));
+    if (sessionId == null || createdHere.current !== sessionId) setBoxKey((k) => k + 1);
     if (sessionId == null) { setMessages([]); setSessionModel(pendingModel); setRunKind(null); return; }
     try { localStorage.setItem("lastSession", String(sessionId)); } catch { /* storage unavailable */ }
     loadRuns(sessionId);
@@ -157,7 +165,7 @@ export default function Research() {
   async function send(text: string, sid: number | null = sessionId, attachments: AttachmentInfo[] = [],
                       confirm: { proceed?: string; remember?: boolean; hidden?: boolean } = {}) {
     if ((!text.trim() && !attachments.length) || busy) return;
-    setError(""); setFocusRunId(null); setPendingConfirm(null);
+    setError(""); setFocusRunId(null); setPendingConfirm(null); setRestore(undefined);
     try {
       if (sid == null) {
         const s = await api.post("/sessions", { lead_model_tool_id: sessionModel });
@@ -264,6 +272,7 @@ export default function Research() {
     const s = await api.post("/sessions", { lead_model_tool_id: sessionModel });
     viewing.current = s.id;
     setLoadedId(s.id);  // known to be empty: the box stays at the top (and keeps what you typed)
+    createdHere.current = s.id;
     navigate(`/research/${s.id}`);
     loadSessions();
     return s.id;
@@ -314,6 +323,7 @@ export default function Research() {
   const composer = (
     <div className={`composer${fresh ? " composer-top" : ""}`}>
       <Composer
+        key={boxKey}
         placeholder={messages.length ? "Ask a follow up…" : "Ask about the market, a sector or a stock…"}
         busy={busy}
         models={models}
@@ -324,7 +334,7 @@ export default function Research() {
         onSend={(text, atts) => send(text, viewing.current, atts)}
         skills={skills}
         onRunSkill={runSkill}
-        restore={restore}
+        restore={restore && restore.sid === sessionId ? restore : undefined}
         suggestion={suggestion}
         onOpenModels={() => api.get("/models").then((ms) => { setPriceTable(ms); setModels(ms); }).catch(() => {})}
       />
@@ -397,7 +407,7 @@ export default function Research() {
                   <>
                     <Markdown text={body} />
                     {steps.length > 0 && !(busy && i === lastAssistant) && (
-                      <NextSteps steps={steps} onPick={(q) => setRestore({ text: q, nonce: Date.now() })}
+                      <NextSteps steps={steps} onPick={(q) => setRestore({ text: q, nonce: Date.now(), sid: sessionId })}
                                  sessionId={i === lastAssistant && sessionId != null ? sessionId : undefined} />
                     )}
                   </>
@@ -433,7 +443,7 @@ export default function Research() {
               onCancel={async () => {
                 const { text, hidden } = pendingConfirm;
                 setPendingConfirm(null);
-                if (!hidden) setRestore({ text, nonce: Date.now() });  // nothing to restore for a skill's hidden prompt
+                if (!hidden) setRestore({ text, nonce: Date.now(), sid: sessionId });  // nothing to restore for a skill's hidden prompt
                 try {
                   await api.post(`/sessions/${sessionId}/pending/cancel`);
                   const s = await api.get(`/sessions/${sessionId}`);
