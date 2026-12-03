@@ -7,6 +7,8 @@ import { byVendor, ModelInfo, VENDOR_COLORS } from "./models";
 export type ModelTool = ModelInfo;
 
 type Pending = { key: string; name: string; info?: AttachmentInfo; error?: string };
+/** An unsent question: its text and the files already uploaded for it. */
+export type Draft = { text: string; files: { key: string; name: string; info: AttachmentInfo }[] };
 
 const ACCEPT = ".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.log,.yaml,.yml";
 
@@ -85,7 +87,8 @@ function SkillsMenu({ skills, onRun }: { skills: Json[]; onRun: (skill: Json, pa
 }
 
 export default function Composer({ placeholder, busy, models, modelId, defaultModelId, onModelChange,
-                                   ensureSession, onSend, skills, onRunSkill, restore, suggestion, onOpenModels }: {
+                                   ensureSession, onSend, skills, onRunSkill, restore, suggestion, onOpenModels,
+                                   draft, onDraft }: {
   placeholder: string;
   busy: boolean;
   models: ModelTool[];
@@ -99,10 +102,15 @@ export default function Composer({ placeholder, busy, models, modelId, defaultMo
   restore?: { text: string; nonce: number }; // put text back in the box (e.g. after Cancel)
   suggestion?: string;  // shown as grey text in the empty box; Tab fills it in, typing replaces it
   onOpenModels?: () => void;  // refresh the model list (e.g. a local model server was just started)
+  draft?: Draft;                  // what was in the box when you last left this session
+  onDraft?: (d: Draft) => void;   // called as the box changes, so the draft can be kept
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(draft?.text ?? "");
   useEffect(() => { if (restore) { setText(restore.text); box.current?.focus(); } }, [restore?.nonce]);
-  const [files, setFiles] = useState<Pending[]>([]);
+  const [files, setFiles] = useState<Pending[]>(draft?.files ?? []);
+  useEffect(() => {  // keep the draft (uploads still in progress aren't kept)
+    onDraft?.({ text, files: files.filter((f): f is Draft["files"][number] => !!f.info) });
+  }, [text, files]);  // eslint-disable-line react-hooks/exhaustive-deps
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);

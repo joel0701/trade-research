@@ -4,7 +4,7 @@ import { Markdown } from "../DataTable";
 import { api, AttachmentInfo, Json, sendMessage, StreamEvent, UnavailableReport } from "../api";
 import UnavailablePrompt from "../UnavailablePrompt";
 import SourcesNotice from "../SourcesNotice";
-import Composer, { ModelTool } from "../Composer";
+import Composer, { Draft, ModelTool } from "../Composer";
 import { FileIcon, Radar, Sparkles } from "../icons";
 import Trace, { parseTime, Run, setPriceTable } from "../Trace";
 import AnswerFooter from "../AnswerFooter";
@@ -43,6 +43,26 @@ export default function Research() {
   // The box that just created this session (e.g. by attaching a file) keeps its text.
   const [boxKey, setBoxKey] = useState(0);
   const createdHere = useRef<number | null>(null);
+  // Unsent drafts per session ("new" for a chat not created yet), so switching sessions never
+  // loses what you typed. Text is also kept in the browser, so it survives a reload.
+  const drafts = useRef<Record<string, Draft>>({});
+  const draftKey = (sid: number | null) => (sid == null ? "new" : String(sid));
+  function draftFor(sid: number | null): Draft | undefined {
+    const k = draftKey(sid);
+    if (drafts.current[k]) return drafts.current[k];
+    try {
+      const text = localStorage.getItem(`draft:${k}`);
+      if (text) return { text, files: [] };
+    } catch { /* storage unavailable */ }
+    return undefined;
+  }
+  function saveDraft(sid: number | null, d: Draft) {
+    const k = draftKey(sid);
+    if (!d.text && !d.files.length) delete drafts.current[k]; else drafts.current[k] = d;
+    try {
+      if (d.text) localStorage.setItem(`draft:${k}`, d.text); else localStorage.removeItem(`draft:${k}`);
+    } catch { /* storage unavailable */ }
+  }
   const left = usePanelWidth("panel.sidebar", 260, 180, 480);
   const right = usePanelWidth("panel.trace", 420, 280, 820);
   const [skills, setSkills] = useState<Json[]>([]);
@@ -273,6 +293,8 @@ export default function Research() {
     viewing.current = s.id;
     setLoadedId(s.id);  // known to be empty: the box stays at the top (and keeps what you typed)
     createdHere.current = s.id;
+    saveDraft(s.id, drafts.current.new ?? { text: "", files: [] });  // the new chat's draft is now this session's
+    saveDraft(null, { text: "", files: [] });
     navigate(`/research/${s.id}`);
     loadSessions();
     return s.id;
@@ -324,6 +346,8 @@ export default function Research() {
     <div className={`composer${fresh ? " composer-top" : ""}`}>
       <Composer
         key={boxKey}
+        draft={draftFor(sessionId)}
+        onDraft={(d) => saveDraft(sessionId, d)}
         placeholder={messages.length ? "Ask a follow up…" : "Ask about the market, a sector or a stock…"}
         busy={busy}
         models={models}
