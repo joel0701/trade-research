@@ -78,7 +78,7 @@ export default function Timeline({ items, scroller }: { items: TimelineItem[]; s
             <strong>{items[hover.i].role === "user" ? "You" : items[hover.i].label || "Answer"}</strong>
             <span>{when(items[hover.i].created_at)}</span>
           </span>
-          <span className="tl-tip-text">{firstLine(items[hover.i].text) || "(attachment)"}</span>
+          <span className={`tl-tip-text ${items[hover.i].role}`}>{firstLine(items[hover.i].text) || "(attachment)"}</span>
         </div>
       )}
       {hint && (

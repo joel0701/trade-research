@@ -3,6 +3,7 @@
   --bg: #0e0e0e; --panel: #181818; --raised: #242424; --hover: #2e2e2e; --text: #ececec; --muted: #9a9a9a;
   --border: #2c2c2c; --accent: #7aa7ff; --accent-soft: #1e2a40; --error: #ff7b72; --user: #30343b; --user-border: #3f444d; --on-accent: #0b1220;
   --ok-bg: #1c3324; --ok-fg: #7fd49a; --err-bg: #3a2220; --input: #1f1f1f;
+  --prompt: #8fb8ff;  /* your own questions: in the box and in the chat */
   color-scheme: dark;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 15px; color: var(--text);
 }
@@ -10,6 +11,7 @@
   --bg: #f4f4f2; --panel: #ffffff; --raised: #ffffff; --hover: #efefec; --text: #1d1d1b; --muted: #6b6b66;
   --border: #e0dfda; --accent: #2f6fdb; --accent-soft: #e8f0fd; --error: #c0392b; --user: #e7edf6; --user-border: #d3dbe7; --on-accent: #ffffff;
   --ok-bg: #e3f4e8; --ok-fg: #1e7b3c; --err-bg: #fbe7e5; --input: #ffffff;
+  --prompt: #1d5bc4;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -507,3 +509,10 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
 .fresh-start { max-width: 860px; margin: 8vh auto 0; }
 .fresh-start .composer-top { padding: 0; }
 .fresh-hint { margin: 10px 4px 0; }
+
+/* Your questions in blue: while typing (not the grey suggestion or placeholder) and in the chat.
+   Skill and scanner run cards are generated prompts and keep their own colours. */
+.composer-card textarea { color: var(--prompt); caret-color: var(--prompt); }
+.msg.user:not(.run-card) { color: var(--prompt); }
+.msg.user:not(.run-card) :is(p, li, strong, em, h1, h2, h3, h4, td, th) { color: inherit; }
+.tl-tip-text.user { color: var(--prompt); }
