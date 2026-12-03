@@ -40,7 +40,12 @@ function Tabs({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
 }
 
 /** Models installed on local servers (Ollama, LM Studio, MLX, …), with one-click Add. */
-function LocalModels({ onAdded }: { onAdded: () => void }) {
+const LOCAL_PROVIDERS = ["ollama", "lmstudio", "mlx", "local"];
+export const isLocalModel = (t: Json) => LOCAL_PROVIDERS.includes(t.config?.provider);
+
+function LocalModels({ onAdded, added, status, onEdit }: {
+  onAdded: () => void; added: Json[]; status: Record<number, Json>; onEdit: (t: Json) => void;
+}) {
   const [servers, setServers] = useState<Json[] | null>(null);
   const [busy, setBusy] = useState("");
   const load = () => { setServers(null); api.get("/local-models").then(setServers).catch(() => setServers([])); };
@@ -51,11 +56,28 @@ function LocalModels({ onAdded }: { onAdded: () => void }) {
   }
   const running = (servers ?? []).filter((s) => s.running);
   return (
-    <div className="local-models">
+    <section className="local-models">
       <div className="inline" style={{ justifyContent: "space-between" }}>
-        <strong>Local models</strong>
+        <h2 style={{ margin: 0 }}>Local Models</h2>
         <button className="link" onClick={load}>Refresh</button>
       </div>
+      <p className="muted small" style={{ margin: "2px 0 8px" }}>Models running on this computer (free).</p>
+      {added.length > 0 && (
+        <div className="local-added-list">
+          {added.map((t) => {
+            const m = status[t.id];
+            const ready = !!m?.available && m?.loaded !== false;
+            const why = !m ? "" : !m.available ? `${m.provider_name} isn't running` : m.loaded === false ? `Not loaded in ${m.provider_name}` : "Loaded and ready";
+            return (
+              <div key={t.id} className={`row ${t.enabled === false ? "off" : ""}`}>
+                <span><span className={`dot ${ready ? "ok" : "off"}`} title={why} /> {t.name}
+                  <span className="muted small"> · {why && !ready ? why : (m?.provider_name ?? t.config?.provider)}</span></span>
+                <button className="act" onClick={() => onEdit(t)}>Edit</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {servers === null ? <p className="muted small">Looking for local model servers…</p> : (
         <>
           <ul className="plain">
@@ -99,7 +121,7 @@ function LocalModels({ onAdded }: { onAdded: () => void }) {
           )}
         </>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -192,16 +214,18 @@ export default function Tools() {
 
   if (tab === "models") {
     return (
-      <MasterDetail title="Models" crud={tools} header={<>{header}
+      <MasterDetail title="Hosted Models" crud={tools} header={<>{header}
         <section className="defaults-panel">
-          <h2 style={{ margin: "0 0 4px" }}>Default models</h2>
+          <h2 style={{ margin: "0 0 4px" }}>Defaults</h2>
           <p className="muted small" style={{ margin: "0 0 10px", maxWidth: 820 }}>Not models themselves: each points at one
-            of the models below. Skills, team members and sessions can use a default instead of a specific model, so changing
+            of your local or hosted models below. Skills, team members and sessions can use a default instead of a specific model, so changing
             it here (or in Settings) changes everything set to it.</p>
           <DefaultModels compact onChanged={() => tools.reload()} />
         </section>
-        <LocalModels onAdded={() => tools.reload()} /></>}
-        filter={(t) => t.kind === "model" && t.config?.provider !== "tier"}
+        <LocalModels onAdded={() => tools.reload()} status={models}
+          added={tools.items.filter((t) => t.kind === "model" && isLocalModel(t))}
+          onEdit={(t) => { tools.setSelected(t); requestAnimationFrame(() => document.querySelector(".split .card")?.scrollIntoView({ behavior: "smooth", block: "start" })); }} /></>}
+        filter={(t) => t.kind === "model" && t.config?.provider !== "tier" && !isLocalModel(t)}
         blank={{ slug: "", name: "", kind: "model", description: "", config: { provider: "anthropic", model_id: "", max_tokens: 16000 }, enabled: true }}
         rowExtra={(t) => {
           const m = models[t.id];
@@ -213,6 +237,7 @@ export default function Tools() {
         }}>
         {(t, set) => (
           <>
+            <p className="editor-kind">{isLocalModel(t) ? "Local model" : t.id ? "Hosted model" : "New hosted model"}</p>
             <Field label="Name" value={t.name} onChange={(name) => set({ name })} />
             <Field label="Slug" value={t.slug} onChange={(slug) => set({ slug })} />
             <p className="muted small">{MODEL_HELP}</p>

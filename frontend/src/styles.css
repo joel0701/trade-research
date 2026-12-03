@@ -522,3 +522,7 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
 .default-models.compact { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 16px; }
 .default-models.compact .default-model select { width: 100%; }
 .default-model .error { display: block; margin-top: 2px; }
+.local-added-list { border: 1px solid var(--border); border-radius: 8px; margin: 0 0 10px; overflow: hidden; }
+.local-added-list .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.local-added-list .row:last-child { border-bottom: none; }
+.editor-kind { margin: 0 0 8px; font-size: 12px; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
