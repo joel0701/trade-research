@@ -119,6 +119,7 @@ export default function Research() {
         const s = await api.get(`/sessions/${sid}`);
         if (!s.running && viewing.current === sid && streaming.current !== sid) {
           setMessages(s.messages);
+          setSessionModel(s.lead_model_tool_id ?? null);
           setBusy(false);
           setLiveText(false);
           loadRuns(sid);
@@ -206,7 +207,11 @@ export default function Research() {
       let needsConfirm = false;
       let listed = false;  // the question is saved (and titled) once the stream starts: list it now
       await sendMessage(target, text, (e: StreamEvent) => {
-        if (!listed) { listed = true; loadSessions(); }
+        if (!listed) {  // the question is saved: list the session, and show the model it's using
+          listed = true; loadSessions();
+          api.get(`/sessions/${target}`).then((x) => { if (viewing.current === target) setSessionModel(x.lead_model_tool_id ?? null); })
+            .catch(() => {});
+        }
         if (viewing.current !== target) detached = true;
         if (detached) return;
         if (e.type === "confirm_needed") {
@@ -263,6 +268,7 @@ export default function Research() {
         const s = await api.get(`/sessions/${target}`);
         if (viewing.current === target) {
           setMessages(s.messages);
+          setSessionModel(s.lead_model_tool_id ?? null);  // the picker shows what the next question will use
           setBusy(!!s.running);
           setLiveText(false);
           await loadRuns(target);

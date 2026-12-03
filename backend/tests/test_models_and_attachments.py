@@ -52,7 +52,9 @@ def test_skill_model_default_and_override():
         chat = c.get(f"/api/sessions/{r['session_id']}").json()
         assert chat["next_turn_model_tool_id"] == haiku and chat["lead_model_tool_id"] is None
         r = c.post(f"/api/skills/{skill['id']}/run", json={"params": {"ticker": "AAPL"}, "lead_model_tool_id": fable}).json()
-        assert c.get(f"/api/sessions/{r['session_id']}").json()["next_turn_model_tool_id"] == fable
+        picked = c.get(f"/api/sessions/{r['session_id']}").json()
+        # A model picked in the Research box runs the skill and stays the session's model for follow-ups.
+        assert picked["next_turn_model_tool_id"] == fable and picked["lead_model_tool_id"] == fable
         c.put(f"/api/skills/{skill['id']}", json={"lead_model_tool_id": None})
 
 

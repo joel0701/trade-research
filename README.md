@@ -133,8 +133,10 @@ same Lead model, plus the chat's length per Lead call, scaled for broader questi
 
 **A skill's model** (and its data sources) apply to the skill's own run only, so a
 cheaper model such as Sonnet can handle steps that need little reasoning. Follow-up questions in
-the session always use the Research default: the Lead Analyst's model (or the one picked in the
-composer) and the full team.
+the session use the Research default (the Lead Analyst's model) and the full team. If you pick a
+model in the Research box before running a skill, that model runs the skill and stays the session's
+model for follow-ups. The box always shows the model the next question will use, from the moment
+you submit.
 
 Default models: Lead and Strategy Optimizer on Claude Opus 5.5; most specialists on Sonnet 5.5;
 Sector Mapper on Haiku 5.5. Opus, Sonnet and Fable use server-side refusal fallbacks

@@ -19,6 +19,26 @@ def lead_models(fake):
 
 
 def test_skill_model_for_first_answer_only(monkeypatch):
+    """The skill's own saved model answers the skill; follow-ups use the Research default."""
+    fake = FakeClient()
+    monkeypatch.setattr(loop, "client", lambda: fake)
+    with TestClient(app) as c:
+        tools = {t["slug"]: t for t in c.get("/api/tools").json()}
+        skill = next(s for s in c.get("/api/skills").json() if s["slug"] == "full_analysis")
+        c.put(f"/api/skills/{skill['id']}", json={"lead_model_tool_id": tools["haiku"]["id"]})
+        try:
+            r = c.post(f"/api/skills/{skill['id']}/run", json={"params": {"ticker": "AAPL"}}).json()
+            send(c, r["session_id"], {"text": r["prompt"]})
+            n = len(lead_models(fake))
+            send(c, r["session_id"], {"text": "And the risks?"})
+            assert set(lead_models(fake)[:n]) == {tools["haiku"]["config"]["model_id"]}
+            assert set(lead_models(fake)[n:]) == {tools["opus"]["config"]["model_id"]}
+        finally:
+            c.put(f"/api/skills/{skill['id']}", json={"lead_model_tool_id": None})
+
+
+def test_model_picked_in_the_box_stays_for_follow_ups(monkeypatch):
+    """A model you pick in the Research box runs the skill and stays the session's model."""
     fake = FakeClient()
     monkeypatch.setattr(loop, "client", lambda: fake)
     with TestClient(app) as c:
@@ -27,10 +47,9 @@ def test_skill_model_for_first_answer_only(monkeypatch):
         r = c.post(f"/api/skills/{skill['id']}/run",
                    json={"params": {"ticker": "AAPL"}, "lead_model_tool_id": tools["haiku"]["id"]}).json()
         send(c, r["session_id"], {"text": r["prompt"]})
-        n = len(lead_models(fake))
         send(c, r["session_id"], {"text": "And the risks?"})
-        assert set(lead_models(fake)[:n]) == {tools["haiku"]["config"]["model_id"]}
-        assert set(lead_models(fake)[n:]) == {tools["opus"]["config"]["model_id"]}
+        assert set(lead_models(fake)) == {tools["haiku"]["config"]["model_id"]}
+        assert c.get(f"/api/sessions/{r['session_id']}").json()["lead_model_tool_id"] == tools["haiku"]["id"]
 
 
 def test_skill_sources_limit_its_run_but_not_follow_ups(monkeypatch):

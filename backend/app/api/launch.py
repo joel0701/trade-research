@@ -24,7 +24,9 @@ router = APIRouter(tags=["launch"])
 
 class SkillRun(BaseModel):
     params: dict[str, str] = {}
-    lead_model_tool_id: int | None = None  # this run's model, instead of the skill's
+    # A model picked in the Research box: runs the skill and stays the session's model for follow-ups.
+    # Without it, the skill's own model runs just its answer and follow-ups use the Research default.
+    lead_model_tool_id: int | None = None
 
 
 def render(template: str, params: dict[str, str], defaults: list[dict[str, Any]]) -> str:
@@ -92,7 +94,7 @@ async def run_skill(skill_id: int, body: SkillRun, db: Session = Depends(get_ses
     if scr is None:
         # The skill's model answers the skill's prompt; follow-up questions use the Research default.
         chat = ChatSession(title=f"{skill.name}: {label}".strip(": "), origin=f"skill:{skill.id}",
-                           next_turn_model_tool_id=model_id,
+                           next_turn_model_tool_id=model_id, lead_model_tool_id=body.lead_model_tool_id,
                            next_turn_tool_scope=list(skill.tool_ids) or None)  # for the skill's run only
         db.add(chat)
         db.commit()
@@ -104,7 +106,7 @@ async def run_skill(skill_id: int, body: SkillRun, db: Session = Depends(get_ses
     universe, lines, note = ([], [], None) if scr.source == "ibkr" else await _resolve_off_loop(scr.id)
     settings, results, scan_label, rows = await scan(scr, dict(scr.params), universe, lines, note)
     chat = ChatSession(title=f"{skill.name}: {label}".strip(": ") + f" ({len(rows)} results)", origin=f"skill:{skill.id}",
-                       next_turn_model_tool_id=model_id,
+                       next_turn_model_tool_id=model_id, lead_model_tool_id=body.lead_model_tool_id,
                        next_turn_tool_scope=list(skill.tool_ids) or None)
     db.add(chat)
     db.commit()
