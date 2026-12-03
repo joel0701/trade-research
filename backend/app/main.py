@@ -39,6 +39,8 @@ async def lifespan(_: FastAPI):
         from app.llm.tiers import set_targets
         set_targets(prof.model_low_id, prof.model_mid_id, prof.model_high_id)  # default models
     mark_interrupted_runs()
+    from app.env_sync import log_missing
+    log_missing()  # e.g. a newly supported vendor's key section
     yield
 
 

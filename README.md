@@ -152,6 +152,16 @@ also turns it on, and then the toggle can't turn it off.
 
 ### LLM vendors
 
+When a new vendor or setting is added, `.env.example` gets its section but your `.env` doesn't
+(it is never in git). To copy the missing sections into your `.env`, keeping everything you
+already have (a backup is made first):
+
+```bash
+cd backend && uv run python -m app.env_sync --apply
+```
+
+Without `--apply` it only lists what's missing; the backend log also mentions it at startup.
+
 Keys for each vendor go in `.env`, organized by vendor in `.env.example`: Anthropic, OpenAI,
 Google (Gemini), Meta (Llama API), xAI (Grok), Mistral, DeepSeek and Moonshot (Kimi). **Only models whose vendor
 key is set appear in the model picker**; Team and Tools flag models without a key.
