@@ -27,6 +27,7 @@ export default function Research() {
   const location = useLocation();
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [loadedId, setLoadedId] = useState<number | null>(null);  // the session whose messages are on screen
   const [runKind, setRunKind] = useState<"skill" | "scanner" | null>(null);  // session started by a skill or scanner
   const [runName, setRunName] = useState("");
   const [runs, setRuns] = useState<Run[]>([]);
@@ -131,6 +132,7 @@ export default function Research() {
       if (cancelled || viewing.current !== sessionId) return;
       if (streaming.current === sessionId) return; // this page is streaming it: don't overwrite
       setMessages(s.messages);
+      setLoadedId(sessionId);
       setRunKind(s.run_kind ?? null);
       setRunName(s.run_name ?? "");
       setSessionModel(s.lead_model_tool_id ?? null);
@@ -259,6 +261,7 @@ export default function Research() {
     if (viewing.current != null) return viewing.current;
     const s = await api.post("/sessions", { lead_model_tool_id: sessionModel });
     viewing.current = s.id;
+    setLoadedId(s.id);  // known to be empty: the box stays at the top (and keeps what you typed)
     navigate(`/research/${s.id}`);
     loadSessions();
     return s.id;
@@ -301,6 +304,31 @@ export default function Research() {
     : [];
   const elapsed = leadRun ? Math.max(0, (now - parseTime(leadRun.started_at)) / 1000) : 0;
 
+  // A new chat you started yourself, with nothing asked yet: the box goes at the top. Once a
+  // question is sent it moves to the bottom for follow-ups. Skill and scanner sessions send their
+  // prompt right away, so they keep it at the bottom (as does a session still loading).
+  const fresh = messages.length === 0 && !busy && !pendingConfirm && !runKind && !(location.state as any)?.autoSend
+    && (sessionId == null || loadedId === sessionId);
+  const composer = (
+    <div className={`composer${fresh ? " composer-top" : ""}`}>
+      <Composer
+        placeholder={messages.length ? "Ask a follow up…" : "Ask about the market, a sector or a stock…"}
+        busy={busy}
+        models={models}
+        modelId={sessionModel}
+        defaultModelId={defaultModelId}
+        onModelChange={changeModel}
+        ensureSession={ensureSession}
+        onSend={(text, atts) => send(text, viewing.current, atts)}
+        skills={skills}
+        onRunSkill={runSkill}
+        restore={restore}
+        suggestion={suggestion}
+        onOpenModels={() => api.get("/models").then((ms) => { setPriceTable(ms); setModels(ms); }).catch(() => {})}
+      />
+    </div>
+  );
+
   return (
     <div className="research">
       <aside className="sidebar" style={{ width: left.width }}>
@@ -325,8 +353,12 @@ export default function Research() {
           label: models.find((x) => x.config?.model_id === m.model)?.name ?? m.model ?? undefined,
         }))} />
         <div className="messages" ref={scroller}>
-          {messages.length === 0 && !busy && (
-            <div className="msg muted">Ask about the market, a sector or a stock. The Lead Analyst will consult the team as needed.</div>
+          {fresh && (
+            <div className="fresh-start">
+              {composer}
+              <p className="muted small fresh-hint">Ask about the market, a sector or a stock. The Lead Analyst will consult the
+                team as needed. Follow-up questions go in the box at the bottom.</p>
+            </div>
           )}
           {messages.map((m, i) => m.role === "notice" ? (
             m.notice?.kind === "error" ? (
@@ -409,23 +441,7 @@ export default function Research() {
           )}
           {error && <div className="msg error">{error}</div>}
         </div>
-        <div className="composer">
-          <Composer
-            placeholder={messages.length ? "Ask a follow up…" : "Ask about the market, a sector or a stock…"}
-            busy={busy}
-            models={models}
-            modelId={sessionModel}
-            defaultModelId={defaultModelId}
-            onModelChange={changeModel}
-            ensureSession={ensureSession}
-            onSend={(text, atts) => send(text, viewing.current, atts)}
-            skills={skills}
-            onRunSkill={runSkill}
-            restore={restore}
-            suggestion={suggestion}
-            onOpenModels={() => api.get("/models").then((ms) => { setPriceTable(ms); setModels(ms); }).catch(() => {})}
-          />
-        </div>
+        {!fresh && composer}
       </section>
       {draftingSkill && sessionId != null && (
         <SkillDraftDialog sessionId={sessionId} models={models} onClose={() => setDraftingSkill(false)} onSaved={reloadSkills} />
