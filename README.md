@@ -152,15 +152,17 @@ also turns it on, and then the toggle can't turn it off.
 
 ### LLM vendors
 
+`.env.example` is grouped into AI models (cloud and local), data sources, then app settings.
 When a new vendor or setting is added, `.env.example` gets its section but your `.env` doesn't
-(it is never in git). To copy the missing sections into your `.env`, keeping everything you
-already have (a backup is made first):
+(it is never in git). To bring your `.env` up to date (same sections and order as
+`.env.example`, every value you set kept, your own extra lines kept at the end, a backup made
+first; it refuses to write if any value the app reads would change):
 
 ```bash
 cd backend && uv run python -m app.env_sync --apply
 ```
 
-Without `--apply` it only lists what's missing; the backend log also mentions it at startup.
+Without `--apply` it only shows what would change; the backend log also mentions missing sections at startup.
 
 Keys for each vendor go in `.env`, organized by vendor in `.env.example`: Anthropic, OpenAI,
 Google (Gemini), Meta (Llama API), xAI (Grok), Mistral, DeepSeek and Moonshot (Kimi). **Only models whose vendor
