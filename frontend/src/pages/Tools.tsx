@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DefaultModels from "../DefaultModels";
 import { api, Json } from "../api";
 import { Field, JsonField, MasterDetail, Toggle, useCrud } from "../admin";
 import { PRICING, PricingIcon, PricingLegend } from "../Pricing";
@@ -191,8 +192,16 @@ export default function Tools() {
 
   if (tab === "models") {
     return (
-      <MasterDetail title="Models" crud={tools} header={<>{header}<LocalModels onAdded={() => tools.reload()} /></>}
-        filter={(t) => t.kind === "model"}
+      <MasterDetail title="Models" crud={tools} header={<>{header}
+        <section className="defaults-panel">
+          <h2 style={{ margin: "0 0 4px" }}>Default models</h2>
+          <p className="muted small" style={{ margin: "0 0 10px", maxWidth: 820 }}>Not models themselves: each points at one
+            of the models below. Skills, team members and sessions can use a default instead of a specific model, so changing
+            it here (or in Settings) changes everything set to it.</p>
+          <DefaultModels compact onChanged={() => tools.reload()} />
+        </section>
+        <LocalModels onAdded={() => tools.reload()} /></>}
+        filter={(t) => t.kind === "model" && t.config?.provider !== "tier"}
         blank={{ slug: "", name: "", kind: "model", description: "", config: { provider: "anthropic", model_id: "", max_tokens: 16000 }, enabled: true }}
         rowExtra={(t) => {
           const m = models[t.id];

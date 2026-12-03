@@ -518,3 +518,7 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
 .tl-tip-text.user { color: var(--prompt); }
 /* The box at the top of a new chat: its menus (model, skills) open downward, not off the top of the screen. */
 .composer-top .popover.up { bottom: auto; top: calc(100% + 8px); }
+.defaults-panel { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.default-models.compact { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 16px; }
+.default-models.compact .default-model select { width: 100%; }
+.default-model .error { display: block; margin-top: 2px; }
