@@ -48,3 +48,26 @@ def test_adds_depth_input_and_prompt_section_once():
         apply_skill_inputs(db)  # already applied: your removal stays
         db.refresh(k)
         assert not any(p["name"] == "depth" for p in k.params)
+
+
+def test_turns_text_inputs_into_choices_once():
+    from app.seed import apply_skill_input_choices
+
+    with TestClient(app), Session(engine) as db:
+        for d in db.exec(select(DismissedDefault).where(DismissedDefault.kind == "choices_update")).all():
+            db.delete(d)
+        k = Skill(slug="oss_choices_t", name="Option Strategy Selector", prompt_template="{ticker} {direction} {timeframe} {risk}",
+                  params=[{"name": "ticker", "label": "Ticker", "default": ""},
+                          {"name": "direction", "label": "Direction", "default": "Up"},
+                          {"name": "timeframe", "label": "Timeframe", "default": "Medium"},
+                          {"name": "risk", "label": "Risk tolerance", "default": "Balanced"},
+                          {"name": "budget", "label": "Investment amount", "default": ""}])
+        db.add(k); db.commit()
+        apply_skill_input_choices(db)
+        db.refresh(k)
+        by = {p["name"]: p for p in k.params}
+        assert "options" not in by["ticker"]
+        assert by["direction"]["options"][0] == "Up" and by["direction"]["default"] == "Up"
+        assert by["timeframe"]["default"] == "Medium (3-8 weeks)"
+        assert by["risk"]["options"] == ["Aggressive", "Balanced", "Conservative"] and by["risk"]["default"] == "Balanced"
+        assert by["budget"]["label"] == "Max Budget" and "options" not in by["budget"]

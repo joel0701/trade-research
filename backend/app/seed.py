@@ -549,7 +549,7 @@ CONTENT = Path(__file__).parent / "content"
 OSS_NAMES = {"option strategy selector", "options strategy selector", "option_strategy_selector",
              "options_strategy_selector"}
 # Summaries: (marker, file, names). A new marker rewrites the summary once more.
-SKILL_SUMMARIES = [("option_strategy_selector_summary_v2", "option_strategy_selector.md", OSS_NAMES)]
+SKILL_SUMMARIES = [("option_strategy_selector_summary_v3", "option_strategy_selector.md", OSS_NAMES)]
 # Inputs added to a saved skill, with the prompt section that explains them:
 # (marker, names, param, prompt file appended when the template doesn't use the param yet).
 SKILL_INPUTS = [("option_strategy_selector_depth_v1", OSS_NAMES,
@@ -557,6 +557,20 @@ SKILL_INPUTS = [("option_strategy_selector_depth_v1", OSS_NAMES,
                   "help": "Quick: essentials and one expiry, a fast read. Deep Scan: every data source, several "
                           "expiries and more candidates; slower and costs more."},
                  "option_strategy_selector_depth.md")]
+
+
+# Choices for inputs a saved skill already has (matched by param name or label): (marker, names, {name: settings}).
+SKILL_INPUT_CHOICES = [("option_strategy_selector_choices_v1", OSS_NAMES, {
+    "direction": {"options": ["Up", "Down", "Sideways", "Big move (direction unknown)"], "default": "Up"},
+    "timeframe": {"options": ["Short (up to 3 weeks)", "Medium (3-8 weeks)", "Long (2-6 months)"],
+                  "default": "Medium (3-8 weeks)"},
+    "risk": {"options": ["Aggressive", "Balanced", "Conservative"], "default": "Balanced",
+             "aliases": ["risk_tolerance", "risk tolerance"]},
+    # Not a dropdown: just relabelled.
+    "budget": {"label": "Max Budget", "aliases": ["investment amount", "investment_amount", "budget", "max budget"],
+               "help": "The most you're willing to put at risk, fees included, e.g. $2,000 (a range like "
+                       "$1,500-$2,000 also works)."},
+})]
 
 
 def _saved_skills(db: Session, names: set[str]) -> list[Skill]:
@@ -602,6 +616,37 @@ def apply_skill_inputs(db: Session) -> None:
         db.commit()
 
 
+def apply_skill_input_choices(db: Session) -> None:
+    """Turn free-text inputs of one of your saved skills into dropdowns, once."""
+    done = dismissed(db, "choices_update")
+    for marker, names, choices in SKILL_INPUT_CHOICES:
+        if marker in done:
+            continue
+        hits = _saved_skills(db, names)
+        if not hits:
+            continue
+        for k in hits:
+            params = []
+            for p in k.params or []:
+                p = dict(p)
+                keys = {str(p.get("name", "")).lower(), str(p.get("label", "")).strip().lower()}
+                for name, c in choices.items():
+                    if not keys & {name, *c.get("aliases", [])}:
+                        continue
+                    for f in ("label", "help"):
+                        if c.get(f):
+                            p[f] = c[f]
+                    if "options" in c and not p.get("options"):
+                        p["options"] = list(c["options"])
+                        d = str(p.get("default") or "").lower()
+                        p["default"] = next((o for o in c["options"] if d and o.lower().startswith(d)), c["default"])
+                params.append(p)
+            k.params = params
+            db.add(k)
+        db.add(DismissedDefault(kind="choices_update", slug=marker))
+        db.commit()
+
+
 def seed(db: Session) -> None:
     ensure_models(db)
     if db.exec(select(Tool).where(Tool.kind != "model")).first() is not None:
@@ -611,6 +656,7 @@ def seed(db: Session) -> None:
         ensure_tiers(db)
         apply_skill_summaries(db)
         apply_skill_inputs(db)
+        apply_skill_input_choices(db)
         return
     db.add_all(TOOLS)
     db.commit()

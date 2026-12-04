@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **You provide** | Ticker, direction (up / down / sideways / big move), timeframe, risk tolerance, how many dollars you're willing to invest, and the analysis depth (Quick or Deep Scan) |
+| **You provide** | Ticker, direction (up / down / sideways / big move), timeframe, risk tolerance, your max budget in dollars, and the analysis depth (Quick or Deep Scan) |
 | **It checks** | Quick: price action, trend, key levels, earnings timing, IV rank and one expiry. Deep Scan adds: momentum detail, momentum, the ceiling, analyst ratings, sentiment, dark-pool flow, options positioning, IV term structure and skew across several expiries |
 | **You get back** | A recommendation, market context, a signal scorecard, 3 trade options side by side (each sized to your budget), pros/cons, the reasons other structures were skipped, and a management plan |
 | **Structures** | Vertical debit and credit spreads, butterflies and iron butterflies, iron condors, calendars and diagonals, straddles and strangles. Never naked options. |
@@ -40,18 +40,20 @@ Pick the depth when you run the skill (**Analysis depth**, default **Quick**). B
 | Input | Options | Default |
 |---|---|---|
 | Ticker | Any optionable stock | Required |
-| Direction | Up / Down / Sideways / Big move, direction unknown | Required |
-| Timeframe | Short (≤ 3 weeks) / Medium (3–8 weeks) / Long (2–6 months) | Medium |
+| Direction | Up / Down / Sideways / Big move (direction unknown) | Up |
+| Timeframe | Short (up to 3 weeks) / Medium (3–8 weeks) / Long (2–6 months) | Medium |
 | Risk tolerance | Aggressive / Balanced / Conservative | Balanced |
-| **Investment amount** | A range ("$1,500–$2,000") or one amount ("$2,000") | Required: always asked |
+| **Max Budget** | The most you'll put at risk, e.g. "$2,000" (a range like "$1,500–$2,000" also works) | Required: always asked |
 | **Analysis depth** | Quick / Deep Scan (see above) | Quick |
 | Commission | Per contract, per leg | $0.65 |
 | Options approval | | Defined-risk trades only |
 
-**How the budget is read**
+Direction, Timeframe, Risk tolerance and Analysis depth are picked from a list; Ticker and Max Budget are typed.
+
+**How the Max Budget is read**
 
 - **A range:** the low end is the floor, the high end is the ceiling.
-- **One amount:** that's the ceiling, and the floor is 75% of it.
+- **One amount** (the usual way): that's the ceiling, and the floor is 75% of it.
 - **"Investment" means maximum loss including round-trip fees**, not just the premium. That keeps debit and credit trades comparable. No trade ever goes over the ceiling.
 
 ## 2. Data gathering
