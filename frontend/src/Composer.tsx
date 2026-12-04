@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AttachmentInfo, Json, uploadAttachment } from "./api";
 import { ArrowUp, Check, Chevron, Close, FileIcon, ModelMark, Paperclip, Sparkles, StopSquare } from "./icons";
-import { byVendor, ModelInfo, VENDOR_COLORS } from "./models";
+import { ModelInfo, VENDOR_COLORS } from "./models";
+import { Choice, choiceOptions, groupOptions, normalize, sameChoice } from "./ModelChoice";
 import ParamField, { initialValues } from "./ParamField";
 
 export type ModelTool = ModelInfo;
@@ -87,7 +88,7 @@ function SkillsMenu({ skills, onRun }: { skills: Json[]; onRun: (skill: Json, pa
   );
 }
 
-export default function Composer({ placeholder, busy, models, modelId, defaultModelId, onModelChange,
+export default function Composer({ placeholder, busy, models, model, defaultModel, onModelChange,
                                    ensureSession, onSend, skills, onRunSkill, restore, suggestion, onOpenModels,
                                    draft, onDraft, onStop, stopping }: {
   placeholder: string;
@@ -95,9 +96,9 @@ export default function Composer({ placeholder, busy, models, modelId, defaultMo
   onStop?: () => void;   // stop the question being researched (shown in place of Send while busy)
   stopping?: boolean;    // a stop was asked for and is taking effect
   models: ModelTool[];
-  modelId: number | null;          // the session's choice (null = Lead Analyst's default)
-  defaultModelId: number | null;   // the Lead role's model
-  onModelChange: (id: number | null) => void;
+  model: Choice | null;            // the session's model and effort (null = the Lead Analyst's)
+  defaultModel: Choice;            // the Lead role's model and effort
+  onModelChange: (c: Choice | null) => void;
   ensureSession: () => Promise<number>; // uploads need a session; creates one if needed
   onSend: (text: string, attachments: AttachmentInfo[]) => void;
   skills: Json[];
@@ -120,8 +121,11 @@ export default function Composer({ placeholder, busy, models, modelId, defaultMo
   const modelPop = usePopover();
 
   const ghost = !text && suggestion && !busy ? suggestion : "";  // the suggestion shows only while the box is empty
-  const usable = models.filter((m) => m.available);
-  const effective = models.find((m) => m.id === (modelId ?? defaultModelId));
+  const current = model ?? defaultModel;
+  const options = choiceOptions(models, { allowAuto: true, current });
+  const usable = options.filter((o) => o.available || sameChoice(models, o, current));
+  const effective = models.find((m) => m.id === current.id);
+  const effectiveOption = options.find((o) => sameChoice(models, o, current));
   const uploading = files.some((f) => !f.info && !f.error);
   const ready = files.filter((f) => f.info);
   const canSend = !busy && !uploading && (text.trim().length > 0 || ready.length > 0);
@@ -204,33 +208,35 @@ export default function Composer({ placeholder, busy, models, modelId, defaultMo
           <button type="button" className="tool-btn model-btn" onClick={() => { if (!modelPop.open) onOpenModels?.(); modelPop.setOpen(!modelPop.open); }}
                   title="Model the Lead Analyst uses for this session">
             <ModelMark color={VENDOR_COLORS[effective?.provider ?? ""]} />
-            <strong className="model-name">{!effective ? "Model" : effective.tier
-              ? `${{ low: "Low", mid: "Mid", high: "High" }[effective.tier as string] ?? "Default"} · ${(effective.target_name ?? "").replace(/^Claude /, "")}`
-              : effective.name.replace(/^Claude /, "")}</strong>
+            <strong className="model-name">{effectiveOption?.short ?? "Model"}</strong>
             {effective && !effective.available && <span className="error small">no API key</span>}
             <Chevron />
           </button>
           {modelPop.open && (
             <div className="popover up">
-              <div className="pop-title">Lead Analyst model <span className="muted">· this session</span></div>
+              <div className="pop-title">Lead Analyst model and effort <span className="muted">· this session</span></div>
               {usable.length === 0 && <div className="pop-item muted">No models available. Add an API key to .env, or start a local model server and add its models in Tools → Models.</div>}
-              {byVendor(usable).map(([vendor, list]) => (
-                <div key={vendor}>
-                  <div className="pop-group">{vendor}</div>
-                  {list.map((m) => {
-                    const selected = m.id === (modelId ?? defaultModelId);
+              {groupOptions(usable).map(([group, list]) => (
+                <div key={group}>
+                  <div className="pop-group">{group}</div>
+                  {list.map((o) => {
+                    const m = o.model;
+                    const selected = sameChoice(models, o, current);
+                    const isDefault = sameChoice(models, o, defaultModel);
                     return (
-                      <button key={m.id} className="pop-item row" onClick={() => {
-                        onModelChange(m.id === defaultModelId ? null : m.id);
+                      <button key={o.key} className="pop-item row" onClick={() => {
+                        onModelChange(isDefault ? null : normalize(models, o));
                         modelPop.setOpen(false);
                       }}>
                         <span className="inline-start">
                           <ModelMark color={VENDOR_COLORS[m.provider]} />
                           <span>
-                            <strong>{m.name}</strong>{m.id === defaultModelId && <span className="badge">default</span>}
+                            <strong>{o.short}</strong>
+                            {isDefault && <span className="badge">default</span>}
                             {m.local && m.loaded === true && <span className="badge badge-ok">loaded</span>}
                             {m.local && m.loaded === false && <span className="badge badge-warn" title="Load it in its app first (or turn on just-in-time loading)">not loaded</span>}
-                            <span className="muted block">{m.description || m.config.model_id}</span>
+                            {o.effort === "auto" && <span className="muted block">Low, Medium or High for each question</span>}
+                            {o.note && <span className="muted block">{o.note}</span>}
                           </span>
                         </span>
                         {selected && <Check />}

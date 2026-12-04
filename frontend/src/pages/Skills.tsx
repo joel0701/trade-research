@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, Json } from "../api";
 import { Field, JsonField, Toggle, useCrud } from "../admin";
-import { Dialog, errorText, LeadModelSelect, Section, TwoPane, useDraft } from "../TwoPane";
+import { Dialog, errorText, Section, TwoPane, useDraft } from "../TwoPane";
 import { Chip, Database, Gear, Prompt, Radar, Sparkles } from "../icons";
 import SourcePicker, { DataNotes, useSources } from "../SourcePicker";
 import SummaryCard, { DetailTabs, useDetailTab } from "../SummaryCard";
 import ParamField, { initialValue, initialValues, paramOptions } from "../ParamField";
-import EffortSelect, { effortLabel } from "../Effort";
+import ModelChoiceSelect, { Choice, choiceLabel, sameChoice } from "../ModelChoice";
 
 const BLANK = { slug: "", name: "New skill", description: "", prompt_template: "", lead_model_tool_id: null, effort: null,
                 params: [{ name: "ticker", label: "Ticker", default: "" }], tool_ids: [], screener_id: null, summary: "", enabled: true };
@@ -19,6 +19,7 @@ function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: 
   const { tools } = useSources();
   const scanner = scanners.find((x) => x.id === skill.screener_id);
   const model = models.find((m) => m.id === skill.lead_model_tool_id);
+  const modelText = model && choiceLabel(models, { id: model.id, effort: skill.effort ?? null }, { long: true });
   const params: Json[] = skill.params ?? [];
   const sources = (skill.tool_ids ?? []).map((id: number) => tools.find((t) => t.id === id)?.name).filter(Boolean);
   return (
@@ -46,9 +47,8 @@ function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: 
         </section>
         <section className="card">
           <h3>Model</h3>
-          <p className="overview-line"><strong>{model ? model.name : `Research default: ${(leadDefault || "the Lead Analyst's model").replace(/^Default:\s*/, "")}`}</strong>
+          <p className="overview-line"><strong>{model ? modelText : `Research default: ${(leadDefault || "the Lead Analyst's model").replace(/^Default:\s*/, "")}`}</strong>
             {model && !model.available && <span className="error small"> · not available</span>}</p>
-          {skill.effort && <p className="overview-line">Effort: <strong>{effortLabel(skill.effort)}</strong></p>}
           <p className="muted small">Writes the skill's answer. Follow-up questions use the Research default. You can pick
             another model when you run it.</p>
           <p className="muted small">Data: {sources.length ? sources.join(", ") : "the full team's data sources"}.</p>
@@ -59,15 +59,16 @@ function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: 
   );
 }
 
-function RunSkillDialog({ skill, models, leadDefault, leadId, scanners, onClose }: {
-  skill: Json; models: Json[]; leadDefault: string; leadId: number | null; scanners: Json[]; onClose: () => void;
+function RunSkillDialog({ skill, models, leadDefault, lead, scanners, onClose }: {
+  skill: Json; models: Json[]; leadDefault: string; lead: Choice; scanners: Json[]; onClose: () => void;
 }) {
   const scanner = scanners.find((x) => x.id === skill.screener_id);
   const modelName = (id: number | null | undefined) => models.find((m) => m.id === id)?.name ?? `Research default (${leadDefault || "Lead Analyst's model"})`;
   const navigate = useNavigate();
   const [values, setValues] = useState<Record<string, string>>(() => initialValues(skill.params));
   // Starts on the skill's own model, else the Research default model itself (no separate "default" entry).
-  const [model, setModel] = useState<number | null>(skill.lead_model_tool_id ?? leadId);
+  const [model, setModel] = useState<Choice>(skill.lead_model_tool_id
+    ? { id: skill.lead_model_tool_id, effort: skill.effort ?? null } : lead);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const missing = (skill.params ?? []).filter((p: Json) => !String(values[p.name] ?? "").trim());
@@ -76,8 +77,9 @@ function RunSkillDialog({ skill, models, leadDefault, leadId, scanners, onClose 
     setRunning(true); setError("");
     try {
       // The Research default with no model of the skill's own: send none, so follow-ups keep using the default.
-      const pick = !skill.lead_model_tool_id && model === leadId ? null : model;
-      const r = await api.post(`/skills/${skill.id}/run`, { params: values, lead_model_tool_id: pick });
+      const pick = !skill.lead_model_tool_id && sameChoice(models, model, lead) ? null : model;
+      const r = await api.post(`/skills/${skill.id}/run`, { params: values, lead_model_tool_id: pick?.id ?? null,
+                                                           lead_effort: pick?.effort ?? null });
       navigate(`/research/${r.session_id}`, { state: { autoSend: r.prompt, hidden: !!r.hidden } });
     } catch (e: any) { setError(errorText(e)); setRunning(false); }
   }
@@ -100,8 +102,8 @@ function RunSkillDialog({ skill, models, leadDefault, leadId, scanners, onClose 
                         onChange={(v) => setValues({ ...values, [p.name]: v })} />
           </div>
         ))}
-        <LeadModelSelect models={models} value={model} onChange={setModel} label="Model for this run"
-                         hint="follow-up questions use the Research default" />
+        <ModelChoiceSelect models={models} value={model} onChange={setModel} label="Model for this run" onlyAvailable
+                           hint="follow-up questions use the Research default" />
         <DataNotes ids={skill.tool_ids ?? []} />
         {error && <p className="error">{error}</p>}
         <div className="actions">
@@ -121,7 +123,7 @@ export default function Skills() {
   const { draft, set } = useDraft(crud.selected);
   const [models, setModels] = useState<Json[]>([]);
   const [leadDefault, setLeadDefault] = useState("");
-  const [leadId, setLeadId] = useState<number | null>(null);
+  const [lead, setLead] = useState<Choice>({ id: null, effort: null });
   const [running, setRunning] = useState(false);
   const [scanners, setScanners] = useState<Json[]>([]);
   const [tab, setTab] = useDetailTab("skills.tab");
@@ -130,9 +132,10 @@ export default function Skills() {
     api.get("/models").then(setModels);
     api.get("/screeners").then(setScanners);
     api.get("/team").then((rs) => {
-      const id = rs.find((r: Json) => r.is_lead)?.model_tool_id;
-      setLeadId(id ?? null);
-      api.get("/models").then((ms) => setLeadDefault(ms.find((m: Json) => m.id === id)?.name ?? ""));
+      const l = rs.find((r: Json) => r.is_lead);
+      const choice = { id: l?.model_tool_id ?? null, effort: l?.effort ?? null };
+      setLead(choice);
+      api.get("/models").then((ms) => setLeadDefault(choiceLabel(ms, choice) ?? ""));
     });
   }, []);
   // Open the first skill when the page loads.
@@ -185,16 +188,13 @@ export default function Skills() {
                          onChange={(params) => set({ params })} rows={6} />
             </Section>
             <Section tone="green" icon={<Chip />} title="Model" hint="follow-up questions use the Research default">
-              <LeadModelSelect models={models} value={draft.lead_model_tool_id ?? null}
-                               onChange={(lead_model_tool_id) => set({ lead_model_tool_id })}
-                               label="Model the skill runs with"
-                               defaultLabel={`Research default (${leadDefault || "Lead Analyst's model"})`} />
-              <EffortSelect value={draft.effort} onChange={(effort) => set({ effort })}
-                            inheritLabel="Not set (the Lead Analyst's setting, else the model's)"
-                            hint="for the skill's run only" />
+              <ModelChoiceSelect models={models} value={{ id: draft.lead_model_tool_id ?? null, effort: draft.effort ?? null }}
+                                 onChange={(c) => set({ lead_model_tool_id: c.id, effort: c.effort })}
+                                 label="Model and effort the skill runs with"
+                                 nullLabel={`Research default (${leadDefault || "Lead Analyst's model"})`} />
               <p className="muted small">Higher effort: more thorough, slower and costs more. Low suits quick lookups;
                 High or above suits multi-step analyses. Specialists keep their own settings, and follow-up questions use
-                the Lead's.</p>
+                the Research default.</p>
             </Section>
             <Section tone="teal" icon={<Database />} title="Data sources" hint="for the skill's run only">
               <p className="muted small">
@@ -215,7 +215,7 @@ export default function Skills() {
       )}
       {running && draft?.id && (
         <RunSkillDialog skill={crud.items.find((s) => s.id === draft.id) ?? draft} models={models}
-                        leadDefault={leadDefault} leadId={leadId} scanners={scanners} onClose={() => setRunning(false)} />
+                        leadDefault={leadDefault} lead={lead} scanners={scanners} onClose={() => setRunning(false)} />
       )}
     </TwoPane>
   );

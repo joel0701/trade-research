@@ -59,6 +59,7 @@ class SkillRun(BaseModel):
     # A model picked in the Research box: runs the skill and stays the session's model for follow-ups.
     # Without it, the skill's own model runs just its answer and follow-ups use the Research default.
     lead_model_tool_id: int | None = None
+    lead_effort: str | None = None  # with lead_model_tool_id: its effort (or "auto")
 
 
 def render(template: str, params: dict[str, str], defaults: list[dict[str, Any]]) -> str:
@@ -119,6 +120,12 @@ async def run_skill(skill_id: int, body: SkillRun, db: Session = Depends(get_ses
     prompt = render(skill.prompt_template, body.params, skill.params)
     label = " ".join(v for v in body.params.values() if v)
     model_id = run_model(db, body.lead_model_tool_id, skill.lead_model_tool_id)
+    # The run's effort goes with its model: the one picked in Research, else the skill's own choice.
+    if body.lead_model_tool_id:
+        from app.api.sessions import check_lead_choice
+        run_effort = check_lead_choice(db, body.lead_model_tool_id, body.lead_effort)
+    else:
+        run_effort = skill.effort if model_id else None
     scr = db.get(Screener, skill.screener_id) if skill.screener_id else None
     if skill.screener_id and scr is None:
         raise HTTPException(422, "This skill's scanner was deleted. Pick another scanner or none in Skills.")
@@ -127,7 +134,8 @@ async def run_skill(skill_id: int, body: SkillRun, db: Session = Depends(get_ses
         # The skill's model answers the skill's prompt; follow-up questions use the Research default.
         chat = ChatSession(title=f"{skill.name}: {label}".strip(": "), origin=f"skill:{skill.id}",
                            next_turn_model_tool_id=model_id, lead_model_tool_id=body.lead_model_tool_id,
-                           next_turn_effort=skill.effort,  # the skill's effort, for its run only
+                           lead_effort=run_effort if body.lead_model_tool_id else None,
+                           next_turn_effort=run_effort,  # for the skill's run only
                            next_turn_tool_scope=list(skill.tool_ids) or None)  # for the skill's run only
         db.add(chat)
         db.commit()
@@ -140,7 +148,8 @@ async def run_skill(skill_id: int, body: SkillRun, db: Session = Depends(get_ses
     settings, results, scan_label, rows = await scan(scr, dict(scr.params), universe, lines, note)
     chat = ChatSession(title=f"{skill.name}: {label}".strip(": ") + f" ({len(rows)} results)", origin=f"skill:{skill.id}",
                        next_turn_model_tool_id=model_id, lead_model_tool_id=body.lead_model_tool_id,
-                       next_turn_effort=skill.effort,  # the skill's effort, for its run only
+                       lead_effort=run_effort if body.lead_model_tool_id else None,
+                       next_turn_effort=run_effort,  # for the skill's run only
                        next_turn_tool_scope=list(skill.tool_ids) or None)
     db.add(chat)
     db.commit()

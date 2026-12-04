@@ -127,13 +127,26 @@ def consult_limits(model: "ModelConfig") -> tuple[int, int, bool]:
 MOCK_MODEL = ModelConfig(model_id="mock", provider="mock", effort=None, max_tokens=1000)
 
 
+def _config_for(t: Tool | None, level: str | None) -> ModelConfig:
+    """A model choice as a run config: the model at the chosen level, or at its own default level (a
+    default's: the level set in Settings). A level the model doesn't take becomes the nearest it does."""
+    from dataclasses import replace
+
+    from app.llm.choices import fit
+    from app.llm.tiers import resolve
+
+    if t is None:
+        return ModelConfig()
+    cfg = resolve(t.config)
+    return replace(ModelConfig.from_tool_config(t.config), effort=fit(cfg, level or cfg.get("effort")))
+
+
 def _model_for(role: Role, tools: dict[int, Tool]) -> ModelConfig:
-    """The role's model, with the role's own effort if it has one (else the model's)."""
+    """The role's model at the role's effort (its model + effort choice in Team)."""
     if mock_mode():  # MOCK_LLM=1: every role uses the free mock
         return MOCK_MODEL
     t = tools.get(role.model_tool_id) if role.model_tool_id else None
-    model = ModelConfig.from_tool_config(t.config) if t else ModelConfig()
-    return model.with_effort(None if role.effort == AUTO else role.effort)
+    return _config_for(t, None if role.effort == AUTO else role.effort)
 
 
 def _start_run(session_id: int, role: Role, text: str, parent: int | None, model: ModelConfig | None = None) -> int:
@@ -277,19 +290,31 @@ def _clear_stages(session_id: int) -> None:
             db.commit()
 
 
+def _usable(t: Tool | None) -> bool:
+    return t is not None and t.kind == "model" and t.enabled and model_available(t.config)
+
+
+def _lead_choice(chat: ChatSession, lead: Role, tools: dict[int, Tool], override: int | None = None,
+                 effort: str | None = None) -> tuple[Tool | None, str | None]:
+    """This turn's model + effort choice: this turn's (a skill's run, or a model picked for it), else the
+    session's (the Research model picker), else the Lead's (Team). A chosen model that is gone or has no
+    vendor key falls back to the Lead's choice. The effort may be "auto"."""
+    t = tools.get(override) if override else None
+    if _usable(t):
+        return t, effort
+    t = tools.get(chat.lead_model_tool_id) if chat.lead_model_tool_id else None
+    if _usable(t):
+        return t, chat.lead_effort
+    return (tools.get(lead.model_tool_id) if lead.model_tool_id else None), lead.effort
+
+
 def _lead_model_for(chat: ChatSession, lead: Role, tools: dict[int, Tool], override: int | None = None,
                     effort: str | None = None) -> ModelConfig:
-    """This turn's model (override), else the session's chosen Lead model, if set and usable;
-    otherwise the Lead role's default. Effort: this turn's (a skill's, or Auto's choice), else the Lead's,
-    else the model's."""
+    """The Lead's run config for this turn (Auto counts as the model's default level)."""
     if mock_mode():
         return MOCK_MODEL
-    model_id = override or chat.lead_model_tool_id
-    t = tools.get(model_id) if model_id else None
-    if t is not None and t.kind == "model" and t.enabled and model_available(t.config):
-        return ModelConfig.from_tool_config(t.config).with_effort(effort, None if lead.effort == AUTO else lead.effort)
-    # The chosen model is gone or its vendor key was removed: use the Lead role's model.
-    return _model_for(lead, tools).with_effort(effort)
+    t, level = _lead_choice(chat, lead, tools, override, effort)
+    return _config_for(t, None if level == AUTO else level)
 
 
 def apply_scope(scope: list[int] | None, lead: Role, specialists: list[Role],
@@ -375,18 +400,20 @@ def _prepare_turn(session_id: int, user_text: str, attachment_ids: list[int] | N
         user_content = [{"type": "attachment_ref", "attachment_id": a.id, "filename": a.filename} for a in atts]
         user_content.append({"type": "text", "text": user_text})
 
-        # This turn's model and effort. A skill's or scanner's own model runs just its first answer; later
-        # turns use the session's model. Effort: a skill's, else Auto's choice for this question, else the
-        # Lead's, else the model's.
+        # This turn's model + effort: a skill's run (or a model picked for it) runs just its first answer;
+        # later turns use the session's choice, else the Lead's. Auto picks this question's level.
         turn_model, chat.next_turn_model_tool_id = chat.next_turn_model_tool_id, None
         turn_effort, chat.next_turn_effort = chat.next_turn_effort, None
-        auto = None
-        if lead.effort == AUTO and not turn_effort:
-            auto, why = auto_effort(user_text, len(atts), follow_up=any(m["role"] == "assistant" for m in history))
-            log.info("Session %s: Auto effort %s (%s)", session_id, auto, why)
-        base = _lead_model_for(chat, lead, tools, turn_model).effort  # the level with no per-turn choice
-        lead_model, effort_msg = _turn_effort(history, _lead_model_for(chat, lead, tools, turn_model, turn_effort or auto),
-                                              base)
+        if mock_mode():
+            lead_model, effort_msg = MOCK_MODEL, None
+        else:
+            choice, level = _lead_choice(chat, lead, tools, turn_model, turn_effort)
+            if level == AUTO:
+                level, why = auto_effort(user_text, len(atts), follow_up=any(m["role"] == "assistant" for m in history))
+                log.info("Session %s: Auto effort %s (%s)", session_id, level, why)
+            # The top level stays at the model's own default level, so the cached conversation stays valid
+            # from turn to turn; the chosen level is a message in the conversation (see _turn_effort).
+            lead_model, effort_msg = _turn_effort(history, _config_for(choice, level), _config_for(choice, None).effort)
         added: list[dict[str, Any]] = []
         if effort_msg:  # before the question: it applies from this turn on
             content = [{"type": EFFORT_CHANGE, "effort": effort_msg}]

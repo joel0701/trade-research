@@ -17,6 +17,7 @@ from app.models import Connection, Role, Screener, Skill, StockList, Tool
 from app.tools.registry import availability
 from app.seed import seed
 from app.llm.providers import PROVIDERS, local_model_states, provider_of
+from app.llm.choices import default_level, offered_efforts, supported_efforts
 from app.llm.tiers import is_tier, resolve, target_tool
 from app.tools.python_tools import PYTHON_TOOLS
 
@@ -36,8 +37,8 @@ async def lifespan(_: FastAPI):
 
         prof = get_profile(db)
         set_mock(prof.mock_llm)  # the profile's Test mode toggle
-        from app.llm.tiers import set_targets
-        set_targets(prof.model_low_id, prof.model_mid_id, prof.model_high_id)  # default models
+        from app.llm.tiers import set_targets_from
+        set_targets_from(prof)  # default models and their efforts
     mark_interrupted_runs()
     from app.env_sync import log_missing
     log_missing()  # e.g. a newly supported vendor's key section
@@ -169,7 +170,12 @@ def models() -> list[dict]:
                         # its vendor takes one: "full" (Claude), "mapped" (low/medium/high only) or "none".
                         "effort": resolve(t.config).get("effort"),
                         "effort_support": ("full" if p.api == "anthropic" else "mapped" if p.reasoning_effort
-                                           else "none")}
+                                           else "none"),
+                        # Levels the vendor accepts, and the curated ones offered in pickers (a default is
+                        # one choice: its model at its own effort, so it offers none).
+                        "efforts_supported": supported_efforts(resolve(t.config)),
+                        "efforts": [] if is_tier(t.config) else offered_efforts(t.config),
+                        "default_effort": default_level(resolve(t.config))}
                 if is_tier(t.config):  # a default: named and grouped as such, pointing at a real model
                     target = target_tool(t.config.get("tier", "mid"))
                     info.update(provider_name="Defaults (set in Settings)", tier=t.config.get("tier"),

@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { api, Json } from "../api";
 import { Field, MasterDetail, Toggle, useCrud } from "../admin";
 import SourcePicker from "../SourcePicker";
-import { modelLabel } from "../models";
-import EffortSelect, { effortSupportNote, modelEffortText } from "../Effort";
+import ModelChoiceSelect from "../ModelChoice";
 
 /** The team: the Lead Analyst and the specialists it consults (stored as "roles" in the database). */
 export default function Team() {
@@ -23,25 +22,17 @@ export default function Team() {
           <Field label="Slug (the Lead calls it as consult_<slug>)" value={r.slug} onChange={(slug) => set({ slug })} />
           <Field label="Description (tells the Lead when to consult this specialist)" value={r.description}
                  onChange={(description) => set({ description })} multiline rows={2} />
-          <label>Model</label>
-          <select value={r.model_tool_id ?? ""} onChange={(e) => set({ model_tool_id: Number(e.target.value) })}>
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {modelLabel(m, true)}{m.available ? "" : m.tier ? " — not available" : ` — no API key (${m.key_env})`}
-              </option>
-            ))}
-          </select>
+          <ModelChoiceSelect models={models} value={{ id: r.model_tool_id ?? null, effort: r.effort ?? null }}
+                             onChange={(c) => set({ model_tool_id: c.id, effort: c.effort })} allowAuto={!!r.is_lead}
+                             label="Model and effort" />
           {models.find((m) => m.id === r.model_tool_id && !m.available) && (
-            <p className="error small">This model's vendor has no API key in .env, so this member will fail until one is added.</p>
+            <p className="error small">This model isn't available (no API key in .env, or its local server isn't running),
+              so this member will fail until it is.</p>
           )}
-          <EffortSelect value={r.effort} onChange={(effort) => set({ effort })}
-                        inheritLabel={`Model's setting (${modelEffortText(models.find((m) => m.id === r.model_tool_id))})`}
-                        hint="for this member's runs" auto={!!r.is_lead} />
           <p className="muted small" style={{ marginTop: 2 }}>
-            Overrides the model's effort for this member only, e.g. High for the Lead, Low for a lookup specialist,
-            while they share a model. {r.is_lead ? "A skill can set its own for its run. " : ""}
-            {r.is_lead ? "Auto picks Low, Medium or High for each question from how much it asks; the trace shows the level used. " : ""}
-            {effortSupportNote(models.find((m) => m.id === r.model_tool_id))}
+            Each model is listed at the effort levels it offers (set in Tools → Models); higher effort is more thorough,
+            slower and costs more. A default uses the model and effort set in Settings → Default models.
+            {r.is_lead ? " Auto picks Low, Medium or High for each question from how much it asks; the trace shows the level used. A skill can set its own model for its run." : ""}
           </p>
           <Field label="System prompt" value={r.system_prompt} onChange={(system_prompt) => set({ system_prompt })} multiline rows={8} />
           <label>Data sources it can use</label>

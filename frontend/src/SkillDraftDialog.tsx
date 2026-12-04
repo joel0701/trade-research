@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import SourcePicker from "./SourcePicker";
 import { api, Json } from "./api";
 import { Field, JsonField } from "./admin";
-import { ModelInfo, modelLabel } from "./models";
+import { ModelInfo } from "./models";
+import ModelChoiceSelect from "./ModelChoice";
 
 export default function SkillDraftDialog({ sessionId, models, onClose, onSaved }: {
   sessionId: number; models: ModelInfo[]; onClose: () => void; onSaved: () => void;
@@ -70,14 +71,10 @@ export default function SkillDraftDialog({ sessionId, models, onClose, onSaved }
             <p className="muted small">Pre-selected from the sources this conversation used. Their notes are added to the
               prompt when it runs. None = the full team's sources. Follow-up questions always use the full team.</p>
             <SourcePicker value={draft.tool_ids ?? []} onChange={(tool_ids) => set({ tool_ids })} />
-            <label>Model the skill runs with <span className="muted small">· follow-up questions use the Research default</span></label>
-            <select value={draft.lead_model_tool_id ?? ""}
-                    onChange={(e) => set({ lead_model_tool_id: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">Research default</option>
-              {models.filter((m) => m.available).map((m) => (
-                <option key={m.id} value={m.id}>{modelLabel(m)}</option>
-              ))}
-            </select>
+            <ModelChoiceSelect models={models} value={{ id: draft.lead_model_tool_id ?? null, effort: draft.effort ?? null }}
+                               onChange={(c) => set({ lead_model_tool_id: c.id, effort: c.effort })} onlyAvailable
+                               label="Model and effort the skill runs with" hint="follow-up questions use the Research default"
+                               nullLabel="Research default" />
             {error && <p className="error">{error}</p>}
             <div className="actions">
               <button className="primary" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save skill"}</button>

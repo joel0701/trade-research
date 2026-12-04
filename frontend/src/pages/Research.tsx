@@ -13,6 +13,12 @@ import SkillDraftDialog from "../SkillDraftDialog";
 import Timeline from "../Timeline";
 import ProfileCard from "../ProfileCard";
 import { ResizeHandle, usePanelWidth } from "../Resizable";
+import { Choice, NO_CHOICE } from "../ModelChoice";
+
+/** A session's own model choice (null: it follows the Lead Analyst's). */
+const sessionChoice = (s: any): Choice | null =>
+  s.lead_model_tool_id ? { id: s.lead_model_tool_id, effort: s.lead_effort ?? null } : null;
+const choiceBody = (c: Choice | null) => ({ lead_model_tool_id: c?.id ?? null, lead_effort: c?.effort ?? null });
 import SessionList, { SessionRow } from "../SessionList";
 
 type ChatMsg = { id?: number; role: "user" | "assistant" | "notice"; text: string; notice?: Json; thinking?: string; run_id?: number | null;
@@ -28,7 +34,7 @@ type SessionView = {
   liveText: boolean;  // the answer is streaming in right now
   waitNote: { message: string; until: number } | null;  // rate-limited: retrying soon
   runs: Run[];        // the trace
-  model: number | null;  // the session's Lead model (null = the Lead's default)
+  model: Choice | null;  // the session's Lead model and effort (null = the Lead's default)
   runKind: "skill" | "scanner" | null;  // session started by a skill or scanner
   runName: string;
   trashed: boolean;   // deleted: it's in Tools → Trash (opened from an old link)
@@ -89,8 +95,8 @@ export default function Research() {
   const left = usePanelWidth("panel.sidebar", 260, 180, 480);
   const right = usePanelWidth("panel.trace", 420, 280, 820);
   const [skills, setSkills] = useState<Json[]>([]);
-  const [defaultModelId, setDefaultModelId] = useState<number | null>(null); // the Lead role's model
-  const [pendingModel, setPendingModel] = useState<number | null>(null);     // chosen before a session exists
+  const [defaultModel, setDefaultModel] = useState<Choice>(NO_CHOICE);     // the Lead role's model and effort
+  const [pendingModel, setPendingModel] = useState<Choice | null>(null);   // chosen before a session exists
   const sessionModel = sessionId == null ? pendingModel : view.model;       // what the picker shows
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState("");
@@ -109,7 +115,8 @@ export default function Research() {
   useEffect(() => {
     api.get("/team").then((rs) => {
       setRoleNames(Object.fromEntries(rs.map((r: any) => [r.slug, r.name])));
-      setDefaultModelId(rs.find((r: any) => r.is_lead)?.model_tool_id ?? null);
+      const lead = rs.find((r: any) => r.is_lead);
+      setDefaultModel({ id: lead?.model_tool_id ?? null, effort: lead?.effort ?? null });
     }).catch(() => { /* names fall back to slugs */ });
     api.get("/models").then((ms) => { setPriceTable(ms); setModels(ms); }).catch(() => {});
     api.get("/skills").then((ss) => setSkills(ss.filter((x: any) => x.enabled))).catch(() => {});
@@ -139,7 +146,7 @@ export default function Research() {
       try {
         const s = await api.get(`/sessions/${sid}`);
         if (!s.running && !streaming.current.has(sid)) {
-          patchView(sid, { messages: s.messages, model: s.lead_model_tool_id ?? null, busy: false, liveText: false,
+          patchView(sid, { messages: s.messages, model: sessionChoice(s), busy: false, liveText: false,
                            waitNote: null });
           loadRuns(sid);
           loadSessions();
@@ -198,7 +205,7 @@ export default function Research() {
       // A session this page is streaming keeps its live messages (the saved ones lag behind).
       const live = streaming.current.has(sessionId);
       patchView(sessionId, {
-        loaded: true, trashed: !!s.deleted_at, runKind: s.run_kind ?? null, runName: s.run_name ?? "", model: s.lead_model_tool_id ?? null,
+        loaded: true, trashed: !!s.deleted_at, runKind: s.run_kind ?? null, runName: s.run_name ?? "", model: sessionChoice(s),
         ...(live ? {} : { messages: s.messages, busy: !!s.running, ...(s.running ? {} : { liveText: false, waitNote: null }) }),
       });
       if (viewing.current !== sessionId) return;
@@ -226,7 +233,7 @@ export default function Research() {
     setError(""); setFocusRunId(null); setPendingConfirm(null); setRestore(undefined);
     try {
       if (sid == null) {
-        const s = await api.post("/sessions", { lead_model_tool_id: sessionModel });
+        const s = await api.post("/sessions", choiceBody(sessionModel));
         setPendingModel(null);  // used for this session; the next new chat starts on the default model
         navigate(`/research/${s.id}`, { state: { autoSend: text } });
         return; // the effect for the new session sends it
@@ -248,7 +255,7 @@ export default function Research() {
       await sendMessage(target, text, (e: StreamEvent) => {
         if (!listed) {  // the question is saved: list the session, and show the model it's using
           listed = true; loadSessions();
-          api.get(`/sessions/${target}`).then((x) => patchView(target, { model: x.lead_model_tool_id ?? null }))
+          api.get(`/sessions/${target}`).then((x) => patchView(target, { model: sessionChoice(x) }))
             .catch(() => {});
         }
         if (e.type === "confirm_needed") {
@@ -301,7 +308,7 @@ export default function Research() {
       loadSessions();
       // Reload from the server so the view matches exactly what was saved.
       const s = await api.get(`/sessions/${target}`);
-      patchView(target, { messages: s.messages, model: s.lead_model_tool_id ?? null, busy: !!s.running,
+      patchView(target, { messages: s.messages, model: sessionChoice(s), busy: !!s.running,
                           liveText: false, waitNote: null });
       await loadRuns(target);
     } catch (err: any) {
@@ -328,17 +335,17 @@ export default function Research() {
     loadSessions();
   }
 
-  async function changeModel(id: number | null) {
-    if (sessionId == null) { setPendingModel(id); return; }
-    patchView(sessionId, { model: id });
-    try { await api.patch(`/sessions/${sessionId}`, { lead_model_tool_id: id }); }
+  async function changeModel(c: Choice | null) {
+    if (sessionId == null) { setPendingModel(c); return; }
+    patchView(sessionId, { model: c });
+    try { await api.patch(`/sessions/${sessionId}`, { lead_model_tool_id: c?.id ?? null, lead_effort: c?.effort ?? null }); }
     catch (e: any) { setError(e.message); }
   }
 
   /** Uploads need a session: create one (with the chosen model) on the first attachment. */
   async function ensureSession(): Promise<number> {
     if (viewing.current != null) return viewing.current;
-    const s = await api.post("/sessions", { lead_model_tool_id: sessionModel });
+    const s = await api.post("/sessions", choiceBody(sessionModel));
     setPendingModel(null);  // used for this session; the next new chat starts on the default model
     viewing.current = s.id;
     patchView(s.id, { loaded: true });  // known to be empty: the box stays at the top (and keeps what you typed)
@@ -352,7 +359,7 @@ export default function Research() {
 
   async function runSkill(skill: Json, params: Record<string, string>) {
     // An explicit choice in the composer wins; otherwise the skill's own default applies.
-    const r = await api.post(`/skills/${skill.id}/run`, { params, lead_model_tool_id: sessionModel });
+    const r = await api.post(`/skills/${skill.id}/run`, { params, ...choiceBody(sessionModel) });
     navigate(`/research/${r.session_id}`, { state: { autoSend: r.prompt, hidden: !!r.hidden } });
   }
 
@@ -401,8 +408,8 @@ export default function Research() {
         placeholder={messages.length ? "Ask a follow up…" : "Ask about the market, a sector or a stock…"}
         busy={busy}
         models={models}
-        modelId={sessionModel}
-        defaultModelId={defaultModelId}
+        model={sessionModel}
+        defaultModel={defaultModel}
         onModelChange={changeModel}
         ensureSession={ensureSession}
         onSend={(text, atts) => send(text, viewing.current, atts)}

@@ -12,6 +12,9 @@ export type Profile = {
   model_low_id?: number | null;  // Default models: the real model each default points at
   model_mid_id?: number | null;
   model_high_id?: number | null;
+  model_low_effort?: string | null;  // and each default's effort level (null: the model's own)
+  model_mid_effort?: string | null;
+  model_high_effort?: string | null;
 };
 
 const EMPTY: Profile = { name: "", email: "", avatar_url: null, timezone: "auto", hour12: false, mock_llm: false };

@@ -24,6 +24,7 @@ class NewSession(BaseModel):
     title: str = "New research"
     origin: str = "chat"
     lead_model_tool_id: int | None = None
+    lead_effort: str | None = None  # with lead_model_tool_id: its effort (or "auto")
 
 
 class SessionUpdate(BaseModel):
@@ -32,6 +33,7 @@ class SessionUpdate(BaseModel):
     Send tool_scope: null to lift a scanner session's data-source limit (use the full team)."""
     title: str | None = None
     lead_model_tool_id: int | None = None
+    lead_effort: str | None = None  # sent with lead_model_tool_id: the choice's effort (None: the model's own)
     tool_scope: list[int] | None = None
 
 
@@ -55,6 +57,18 @@ class SendMessage(BaseModel):
 
 def _check_model(db: Session, tool_id: int | None) -> None:
     check_model(db, tool_id)
+
+
+def check_lead_choice(db: Session, tool_id: int | None, effort: str | None) -> str | None:
+    """A Lead model + effort picked in Research: a usable model, and an effort it takes (or Auto)."""
+    from app.api.crud import check_choice
+
+    check_model(db, tool_id)
+    effort = (effort or "").strip().lower() or None
+    if tool_id is None:
+        return None
+    check_choice(db, tool_id, effort, allow_auto=True)
+    return effort
 
 
 def check_model(db: Session, tool_id: int | None) -> None:
@@ -118,8 +132,9 @@ def list_sessions(db: Session = Depends(get_session)) -> list[dict[str, Any]]:
 
 @router.post("")
 def create_session(body: NewSession, db: Session = Depends(get_session)) -> dict[str, Any]:
-    _check_model(db, body.lead_model_tool_id)
-    chat = ChatSession(title=body.title, origin=body.origin, lead_model_tool_id=body.lead_model_tool_id)
+    effort = check_lead_choice(db, body.lead_model_tool_id, body.lead_effort)
+    chat = ChatSession(title=body.title, origin=body.origin, lead_model_tool_id=body.lead_model_tool_id,
+                       lead_effort=effort)
     db.add(chat)
     db.commit()
     db.refresh(chat)
@@ -167,7 +182,7 @@ def update_session(session_id: int, body: SessionUpdate, db: Session = Depends(g
             raise HTTPException(422, "Title cannot be empty")
         chat.title = title[:200]
     if "lead_model_tool_id" in body.model_fields_set:
-        _check_model(db, body.lead_model_tool_id)
+        chat.lead_effort = check_lead_choice(db, body.lead_model_tool_id, body.lead_effort)
         chat.lead_model_tool_id = body.lead_model_tool_id
     if "tool_scope" in body.model_fields_set:
         chat.tool_scope = body.tool_scope or None

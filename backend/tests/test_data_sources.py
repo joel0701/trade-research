@@ -268,8 +268,8 @@ def test_deleted_defaults_stay_deleted_and_disabled_stay_disabled():
         from app.models import DismissedDefault
         from app.seed import ensure_data_sources, ensure_models, ensure_scanners
         with Session(app_engine) as db:
-            for d in db.exec(select(DismissedDefault)).all():
-                db.delete(d)
+            for d in db.exec(select(DismissedDefault).where(DismissedDefault.kind != "migration")).all():
+                db.delete(d)  # (migration markers stay: those upgrades already ran)
             db.commit()
             ensure_models(db)
             ensure_data_sources(db)

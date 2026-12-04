@@ -15,9 +15,21 @@ def check_effort(body: dict[str, Any], kind: str | None = None, allow_auto: bool
         if "effort" in body:
             body["effort"] = normalize(body["effort"], allow_auto)
         cfg = body.get("config")
-        if body.get("kind", kind) == "model" and isinstance(cfg, dict) and "effort" in cfg:
-            # Kept as an explicit null when cleared, so the built-in value isn't filled back in at startup.
-            body["config"] = {**cfg, "effort": normalize(cfg["effort"])}
+        if body.get("kind", kind) == "model" and isinstance(cfg, dict):
+            if "effort" in cfg:
+                # Kept as an explicit null when cleared, so the built-in value isn't filled back in at startup.
+                body["config"] = cfg = {**cfg, "effort": normalize(cfg["effort"])}
+            if "efforts" in cfg:  # the levels offered in pickers: known levels the model takes, in order
+                from app.llm.choices import supported_efforts
+                from app.llm.effort import EFFORTS
+                levels = cfg["efforts"] if isinstance(cfg["efforts"], list) else []
+                levels = [normalize(lv) for lv in levels]
+                supported = supported_efforts(cfg)
+                bad = [lv for lv in levels if lv not in supported]
+                if bad:
+                    raise HTTPException(422, f"This model doesn't take {', '.join(bad)} "
+                                             f"(it takes {', '.join(supported) or 'no effort setting'}).")
+                body["config"] = cfg = {**cfg, "efforts": [lv for lv in EFFORTS if lv in levels]}
     except InvalidEffort as e:
         raise HTTPException(422, str(e)) from e
     if isinstance(cfg, dict) and cfg.get("cache_seconds") not in (None, ""):
@@ -28,6 +40,26 @@ def check_effort(body: dict[str, Any], kind: str | None = None, allow_auto: bool
         if secs < 0:
             raise HTTPException(422, "Cache time must be a number of seconds, 0 or more (0: don't cache).")
         body["config"] = {**body["config"], "cache_seconds": int(secs) if secs == int(secs) else secs}
+
+
+def check_choice(db: Session, tool_id: int | None, effort: str | None, allow_auto: bool) -> None:
+    """A model + effort choice (a team member's or a skill's): the effort must suit the model."""
+    from app.llm.choices import check
+    from app.llm.tiers import is_tier, resolve
+    from app.models import Tool
+
+    t = db.get(Tool, tool_id) if tool_id else None
+    if t is None:
+        if effort and effort != "auto":
+            raise HTTPException(422, "Pick a model to set an effort level.")
+        return
+    why = check(resolve(t.config), effort, is_default=is_tier(t.config), allow_auto=allow_auto)
+    if why:
+        raise HTTPException(422, why)
+
+
+# Model field of each table whose rows pick a model + effort.
+CHOICE_FIELDS = {"role": "model_tool_id", "skill": "lead_model_tool_id"}
 
 
 def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
@@ -47,7 +79,10 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
     @router.post("")
     def create_item(body: dict[str, Any], db: Session = Depends(get_session)) -> dict[str, Any]:
         body.pop("id", None)
-        check_effort(body, allow_auto=model.__tablename__ == "role" and bool(body.get("is_lead")))
+        allow_auto = model.__tablename__ == "role" and bool(body.get("is_lead"))
+        check_effort(body, allow_auto=allow_auto)
+        if model.__tablename__ in CHOICE_FIELDS:
+            check_choice(db, body.get(CHOICE_FIELDS[model.__tablename__]), body.get("effort"), allow_auto)
         item = model.model_validate(body)
         db.add(item)
         db.commit()
@@ -60,9 +95,12 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
         if item is None:
             raise HTTPException(404)
         body.pop("id", None)
-        check_effort(body, getattr(item, "kind", None),
-                     allow_auto=model.__tablename__ == "role" and bool(body.get("is_lead", getattr(item, "is_lead", False))))
+        allow_auto = model.__tablename__ == "role" and bool(body.get("is_lead", getattr(item, "is_lead", False)))
+        check_effort(body, getattr(item, "kind", None), allow_auto=allow_auto)
         merged = model.model_validate({**item.model_dump(), **body})
+        field = CHOICE_FIELDS.get(model.__tablename__)
+        if field and (field in body or "effort" in body):
+            check_choice(db, getattr(merged, field), merged.effort, allow_auto)
         for k, v in merged.model_dump().items():
             setattr(item, k, v)
         db.add(item)

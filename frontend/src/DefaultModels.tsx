@@ -4,11 +4,12 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { useSettings } from "./settings";
+import ModelChoiceSelect, { Choice } from "./ModelChoice";
 
 const TIERS = [
-  ["low", "model_low_id", "Low-level", "simple lookups and summaries"],
-  ["mid", "model_mid_id", "Mid-level", "the everyday workhorse"],
-  ["high", "model_high_id", "High-level", "hard reasoning and final answers"],
+  ["low", "model_low_id", "model_low_effort", "Low-level", "simple lookups and summaries"],
+  ["mid", "model_mid_id", "model_mid_effort", "Mid-level", "the everyday workhorse"],
+  ["high", "model_high_id", "model_high_effort", "High-level", "hard reasoning and final answers"],
 ] as const;
 
 export default function DefaultModels({ compact = false, onChanged }: { compact?: boolean; onChanged?: () => void }) {
@@ -17,12 +18,13 @@ export default function DefaultModels({ compact = false, onChanged }: { compact?
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   useEffect(() => { api.get<any[]>("/models").then(setModels).catch(() => {}); },
-            [profile.model_low_id, profile.model_mid_id, profile.model_high_id]);
+            [profile.model_low_id, profile.model_mid_id, profile.model_high_id,
+             profile.model_low_effort, profile.model_mid_effort, profile.model_high_effort]);
 
-  async function pick(field: (typeof TIERS)[number][1], value: string) {
+  async function pick(field: string, effortField: string, c: Choice) {
     setError(""); setStatus("");
     try {
-      await save({ [field]: value ? Number(value) : null });
+      await save({ [field]: c.id, [effortField]: c.effort });
       setStatus("Saved"); setTimeout(() => setStatus(""), 2000);
       onChanged?.();
     } catch (e: any) { setError(e.message); }
@@ -30,17 +32,15 @@ export default function DefaultModels({ compact = false, onChanged }: { compact?
 
   return (
     <div className={compact ? "default-models compact" : "default-models"}>
-      {TIERS.map(([tier, field, label, hint]) => {
+      {TIERS.map(([tier, field, effortField, label, hint]) => {
         const current = models.find((m) => m.tier === tier);
         const target = models.find((m) => m.id === (profile[field] ?? current?.target_id));
         return (
           <div key={tier} className="default-model">
             <label>{label} <span className="muted small">· {hint}</span></label>
-            <select value={profile[field] ?? current?.target_id ?? ""} onChange={(e) => pick(field, e.target.value)}>
-              {models.filter((m) => !m.tier).map((m) => (
-                <option key={m.id} value={m.id}>{m.provider_name}: {m.name}{m.available ? "" : " (not available)"}</option>
-              ))}
-            </select>
+            <ModelChoiceSelect models={models} noDefaults
+                               value={{ id: profile[field] ?? current?.target_id ?? null, effort: profile[effortField] ?? null }}
+                               onChange={(c) => pick(field, effortField, c)} />
             {target && !target.available && <span className="error small">Not available: {target.local
               ? `${target.provider_name} isn't running` : `no API key (${target.key_env})`}</span>}
           </div>

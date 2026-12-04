@@ -124,7 +124,7 @@ Use a scanner to find candidates, and a skill to reason about them.
 
 | Screen | What it controls |
 |---|---|
-| **Tools** | Models (model id, effort, max tokens, refusal fallbacks), built-in Python functions, Claude web search/fetch, MCP servers |
+| **Tools** | Models (model id, effort levels offered, max tokens, refusal fallbacks), built-in Python functions, Claude web search/fetch, MCP servers |
 | **Team** (Profile menu) | The Lead Analyst and the specialists: each one's model, system prompt, data sources, iteration limit; which one is the Lead |
 | **Tools → Stock lists** | Named ticker lists: S&P 500 (SPY), Nasdaq-100 (QQQ), Dow 30 (DIA), Dow Jones U.S. Dividend 100 (SCHD) built in, or your own. Main source: the ETF's official holdings file (CSV, Excel or HTML); backup: a Wikipedia table. **Find source** finds and verifies both from the ETF symbol (cheapest Claude model with web search for the ETF file; free Wikipedia search for the backup). Refresh schedule per list (daily/weekly/monthly/manual); refreshed only when used and due, with no AI cost. The Lead's stock list tool lets questions and skills use them |
 | **Trash** (profile menu) | Sessions deleted in Research go here (also the trash icon in the header). Review a session's conversation, restore it, or delete it permanently; search titles and text, filter by days since deleted or last active, and bulk restore or delete. Shows about how much of the database Trash uses, and a **Compact database** button when deleted data leaves unused space in the file |
@@ -156,13 +156,21 @@ model in the Research box before running a skill, that model runs the skill and 
 model for follow-ups. The box always shows the model the next question will use, from the moment
 you submit.
 
-**Effort** (how hard a model works on each answer: Low, Medium, High, Extra high, Max) is set on a model
-(Tools → Models), and optionally overridden per team member (Team) and, for its own run, per skill (Skills →
-Config → Model). The most specific setting wins; with none set, no effort is sent and the vendor's default
-applies. Claude takes every level; OpenAI and Gemini get the nearest reasoning effort (Low/Medium/High); other
-vendors ignore it. The trace shows the effort each run used. See `backend/app/llm/effort.py`.
+**Model and effort are picked together.** Every model picker (Research box, skill run, Skills → Config,
+Team, Settings → Default models) lists choices such as "Claude Sonnet 5.5 · Medium": each model at each effort
+level it offers. Effort (Low, Medium, High, Extra high, Max) is how hard the model works on each answer: more
+thinking, more time, more cost. Tools → Models sets which levels each model offers (a curated list to start:
+Opus at Medium/High/Max, Fable at High/Extra high, Sonnet at Low/Medium/High, Haiku at Low/Medium; OpenAI and
+Gemini at Low/Medium/High) and its default level. Only levels the model accepts can be ticked (older Claude
+models take fewer); a model with no effort setting is a single choice. Each default model (low/mid/high) is
+its model at its own effort, set in Settings. The trace shows the effort each run used. See
+`backend/app/llm/choices.py`.
 
-The Lead can also be set to **Auto**: Low, Medium or High per question, from how much the question asks
+Out of the box: Lead Analyst and Strategy Optimizer on Default high-level (Opus 5.5 · High); Finance and
+Technical Analysts on Default mid-level (Sonnet 5.5 · Medium); Research Agent on Sonnet 5.5 · High; News Analyst
+on Sonnet 5.5 · Low; Sector Mapper on Default low-level (Haiku 5.5 · Low).
+
+The Lead (Team, or the Research box for a session) can also pick a model at **Auto**: Low, Medium or High per question, from how much the question asks
 (length, number of tickers, comparisons, requests for a strategy or full analysis, attachments). A short
 follow-up gets Low; a session's first question is at least Medium. On Claude models that support it, the
 change is sent as a message in the conversation rather than a new top-level setting, so the cached
@@ -172,8 +180,7 @@ conversation stays valid.
 member alongside others in one step, it waits for their reports and gets them with its question, so a trade
 structure builds on the technical, volatility and news findings.
 
-Default models: Lead and Strategy Optimizer on Claude Opus 5.5; most specialists on Sonnet 5.5;
-Sector Mapper on Haiku 5.5. Opus, Sonnet and Fable use server-side refusal fallbacks
+Opus, Sonnet and Fable use server-side refusal fallbacks
 (`"fallbacks": "default"` in the model config); remove it to opt out.
 
 ### Testing without AI costs (Test mode)

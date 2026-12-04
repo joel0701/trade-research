@@ -33,3 +33,26 @@ def supports_message_effort(model_id: str) -> bool:
 
 def default_effort(model_id: str) -> str:
     return "medium" if _base(model_id) in MEDIUM_DEFAULT else "high"
+
+
+# Effort levels each model accepts (output_config.effort). Newer models take all five; older ones fewer.
+# A model id not listed here is assumed to be newer than this table and to take all five.
+ALL_LEVELS = ("low", "medium", "high", "xhigh", "max")
+_LEVELS_BY_PREFIX = (
+    ("claude-opus-4-6", ("low", "medium", "high", "max")),     # xhigh arrived with Opus 4.7
+    ("claude-sonnet-4-6", ("low", "medium", "high", "max")),
+    ("claude-opus-4-5", ("low", "medium", "high")),
+    ("claude-haiku-4-5", ()),                                   # no effort setting
+    ("claude-sonnet-4-5", ()),
+    ("claude-opus-4-1", ()), ("claude-opus-4-0", ()), ("claude-sonnet-4-0", ()),
+    ("claude-3", ()),
+)
+
+
+def supported_efforts(model_id: str) -> tuple[str, ...]:
+    """The effort levels a Claude model accepts, in order (empty: it takes no effort setting)."""
+    base = _base(model_id)
+    for prefix, levels in _LEVELS_BY_PREFIX:
+        if base.startswith(prefix):
+            return levels
+    return ALL_LEVELS

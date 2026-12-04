@@ -29,6 +29,9 @@ class ProfileUpdate(BaseModel):
     model_low_id: int | None = None
     model_mid_id: int | None = None
     model_high_id: int | None = None
+    model_low_effort: str | None = None
+    model_mid_effort: str | None = None
+    model_high_effort: str | None = None
 
 
 def get_profile(db: Session) -> UserProfile:
@@ -91,9 +94,22 @@ def update(body: ProfileUpdate, db: Session = Depends(get_session)) -> dict[str,
                 if t is None or t.kind != "model" or is_tier(t.config):
                     raise HTTPException(422, "A default must point at a real model (not another default).")
             setattr(p, field, tid)
-    from app.llm.tiers import set_targets
+    for tier in ("low", "mid", "high"):
+        field = f"model_{tier}_effort"
+        if field in body.model_fields_set:
+            from app.llm.choices import check
+            from app.llm.tiers import target_tool
+            from app.models import Tool
+            tid = getattr(p, f"model_{tier}_id")
+            t = db.get(Tool, tid) if tid else target_tool(tier)
+            level = (getattr(body, field) or "").strip().lower() or None
+            why = check(t.config if t else {}, level, is_default=False, allow_auto=False)
+            if why:
+                raise HTTPException(422, why)
+            setattr(p, field, level)
+    from app.llm.tiers import set_targets_from
 
-    set_targets(p.model_low_id, p.model_mid_id, p.model_high_id)
+    set_targets_from(p)
     p.updated_at = now()
     db.add(p)
     db.commit()

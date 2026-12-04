@@ -113,6 +113,7 @@ class ChatSession(SQLModel, table=True):
     origin: str = "chat"  # chat | skill:<id> | screener:<id>
     # Model the Lead uses in this session (a Tool of kind "model"); None = the Lead role's default.
     lead_model_tool_id: int | None = None
+    lead_effort: str | None = None  # with lead_model_tool_id: the session's chosen effort (or "auto")
     # Model for the next turn only, then cleared: a skill's or scanner's own model runs its first
     # answer, and follow-up questions use the session's model (normally the Research default).
     next_turn_model_tool_id: int | None = None
@@ -267,6 +268,10 @@ class UserProfile(SQLModel, table=True):
     model_low_id: int | None = None
     model_mid_id: int | None = None
     model_high_id: int | None = None
+    # Each default's effort (a level its model takes); None = that model's own default level.
+    model_low_effort: str | None = None
+    model_mid_effort: str | None = None
+    model_high_effort: str | None = None
     updated_at: datetime = Field(default_factory=now, sa_type=UTCDateTime)
 
 

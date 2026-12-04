@@ -1,7 +1,6 @@
 /** Two-pane layout like Research (without the trace): list + profile on the left, details on the right. */
 import { ReactNode, useEffect, useState } from "react";
 import { Json } from "./api";
-import { modelLabel, VENDOR_COLORS } from "./models";
 import ProfileCard from "./ProfileCard";
 import { ResizeHandle, usePanelWidth } from "./Resizable";
 
@@ -88,24 +87,6 @@ export function Dialog({ title, onClose, children, tone, icon, subtitle }: {
         {children}
       </div>
     </div>
-  );
-}
-
-/** Lead model picker for run dialogs: only models whose vendor key is set. */
-export function LeadModelSelect({ models, value, onChange, defaultLabel, label = "Lead Analyst model", hint }: {
-  models: Json[]; value: number | null; onChange: (v: number | null) => void;
-  defaultLabel?: string;  // the "use the default" choice (value null); leave out to list only real models
-  label?: string; hint?: string;
-}) {
-  return (
-    <>
-      <label>{label}{hint && <span className="muted small"> · {hint}</span>}</label>
-      <select className="model-select" style={{ borderLeftColor: VENDOR_COLORS[models.find((m) => m.id === value && m.available)?.provider] ?? "var(--accent)" }}
-              value={value ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
-        {defaultLabel != null && <option value="">{defaultLabel}</option>}
-        {models.filter((m) => m.available).map((m) => <option key={m.id} value={m.id}>{modelLabel(m)}</option>)}
-      </select>
-    </>
   );
 }
 

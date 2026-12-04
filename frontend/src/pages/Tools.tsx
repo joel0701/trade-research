@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DefaultModels from "../DefaultModels";
-import EffortSelect from "../Effort";
+import { LEVELS } from "../ModelChoice";
 import { api, Json } from "../api";
 import { Field, JsonField, MasterDetail, Toggle, useCrud } from "../admin";
 import { PRICING, PricingIcon, PricingLegend } from "../Pricing";
@@ -28,15 +28,57 @@ const CONNECTION_KIND_HELP: Record<string, string> = {
 
 const MODEL_HELP = 'LLM. Config: {"provider": anthropic|openai|google|meta|xai|mistral|deepseek|moonshot|ollama|lmstudio|mlx|local, "model_id", "max_tokens", '
   + '"price_input", "price_output", "price_cache_read" (USD per million tokens)}. Claude only: "fallbacks", '
-  + '"show_thinking". Other vendors: "params" (extra request fields). "effort" is set with the Effort control. '
+  + '"show_thinking". Other vendors: "params" (extra request fields). "efforts" (levels offered) and "effort" (default level) are set with the Effort controls. '
   + 'The vendor\'s API key goes in .env.';
 
-// Vendors that take an effort level: Claude (every level), OpenAI and Gemini (low / medium / high).
+// Vendors that take an effort level: Claude (every level on current models), OpenAI and Gemini (low / medium / high).
 const EFFORT_PROVIDERS: Record<string, string> = {
-  anthropic: "Claude takes every level. Not set: Claude's own default (Medium on Opus 5.5 and Haiku 5.5, High on Sonnet 5.5).",
-  openai: "Sent as OpenAI's reasoning effort (Low, Medium or High; Extra high and Max are sent as High). Not set: OpenAI's default.",
-  google: "Sent as Gemini's reasoning effort (Low, Medium or High; Extra high and Max are sent as High). Not set: Gemini's default.",
+  anthropic: "Older Claude models take fewer levels (only those are listed).",
+  openai: "Sent as OpenAI's reasoning effort.",
+  google: "Sent as Gemini's reasoning effort.",
 };
+const LMH = ["low", "medium", "high"];
+const FALLBACK_SUPPORTED: Record<string, string[]> = { anthropic: ["low", "medium", "high", "xhigh", "max"], openai: LMH, google: LMH };
+
+/** Which effort levels a model offers in the pickers (model · level choices), and its default level. */
+function EffortLevels({ t, info, set }: { t: Json; info: Json | undefined; set: (patch: Json) => void }) {
+  const provider = t.config?.provider;
+  const supported: string[] = info?.efforts_supported ?? FALLBACK_SUPPORTED[provider] ?? [];
+  if (!supported.length) {
+    return <><label>Effort</label><p className="muted small" style={{ marginTop: 2 }}>Not adjustable: this model takes no
+      effort setting, so it's offered as a single choice.</p></>;
+  }
+  const offered: string[] = (Array.isArray(t.config?.efforts) ? t.config.efforts : info?.efforts ?? supported)
+    .filter((lv: string) => supported.includes(lv));
+  const setOffered = (lv: string, on: boolean) => {
+    const next = supported.filter((x) => (x === lv ? on : offered.includes(x)));
+    if (!next.length) return;  // at least one level
+    const effort = next.includes(t.config?.effort) ? t.config.effort : next.includes("medium") ? "medium" : next[0];
+    set({ config: { ...t.config, efforts: next, effort } });
+  };
+  const dflt = offered.includes(t.config?.effort) ? t.config.effort : info?.default_effort ?? offered[0];
+  return (
+    <>
+      <label>Effort levels to offer <span className="muted small">· each becomes a choice in the model pickers</span></label>
+      <div className="inline" style={{ flexWrap: "wrap", gap: 12 }}>
+        {supported.map((lv) => (
+          <label key={lv} className="inline small" style={{ fontWeight: "normal", margin: 0 }}>
+            <input type="checkbox" checked={offered.includes(lv)} onChange={(e) => setOffered(lv, e.target.checked)} />
+            {LEVELS[lv]}
+          </label>
+        ))}
+      </div>
+      <label>Default level <span className="muted small">· used where this model runs without a level picked</span></label>
+      <select value={dflt ?? ""} onChange={(e) => set({ config: { ...t.config, effort: e.target.value } })}>
+        {offered.map((lv) => <option key={lv} value={lv}>{LEVELS[lv]}</option>)}
+      </select>
+      <p className="muted small" style={{ marginTop: 2 }}>
+        Higher effort: more thinking and more thorough answers, slower and costs more. Team members, skills and the
+        default models each pick one of these levels. {EFFORT_PROVIDERS[provider] ?? ""}
+      </p>
+    </>
+  );
+}
 
 function Tabs({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   const tabs: [Tab, string][] = [["sources", "Data sources"], ["connections", "Connections"], ["models", "Models"], ["lists", "Stock lists"]];
@@ -299,17 +341,7 @@ export default function Tools() {
             <Field label="Slug" value={t.slug} onChange={(slug) => set({ slug })} />
             <p className="muted small">{MODEL_HELP}</p>
             <Field label="Description" value={t.description} onChange={(description) => set({ description })} multiline rows={2} />
-            {EFFORT_PROVIDERS[t.config?.provider] && (
-              <>
-                <EffortSelect value={t.config?.effort} inheritLabel="Not set (vendor default)"
-                              hint="how hard the model works on each answer"
-                              onChange={(effort) => set({ config: { ...t.config, effort } })} />
-                <p className="muted small" style={{ marginTop: 2 }}>
-                  Higher effort: more thinking and more thorough answers, slower and costs more. Applies wherever this
-                  model is used, unless a team member or skill sets its own. {EFFORT_PROVIDERS[t.config?.provider]}
-                </p>
-              </>
-            )}
+            <EffortLevels t={t} info={models[t.id]} set={set} />
             <JsonField label="Config" value={t.config} onChange={(config) => set({ config })} />
             <Toggle label="Strict team mode when this model is the Lead" value={!!t.config?.strict_team}
                     onChange={(on) => set({ config: { ...t.config, strict_team: on } })} />

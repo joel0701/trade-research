@@ -545,6 +545,77 @@ def ensure_tiers(db: Session) -> None:
     db.commit()
 
 
+# Each built-in team member's model + effort (its "Model" in Team), and each default's effort.
+# Specialists on a default follow it (model and effort); the others pick a model at their own effort.
+ROLE_CHOICES = {
+    "lead": ("default_high", None),               # Opus 5.5 · High: plans, weighs findings, writes the answer
+    "strategy_optimizer": ("default_high", None),  # Opus 5.5 · High: trade structures need careful reasoning
+    "finance_analyst": ("default_mid", None),      # Sonnet 5.5 · Medium: statements and valuation
+    "technical_analyst": ("default_mid", None),    # Sonnet 5.5 · Medium: indicators and levels
+    "research_agent": ("sonnet", "high"),          # Sonnet 5.5 · High: multi-step web research
+    "news_analyst": ("sonnet", "low"),             # Sonnet 5.5 · Low: summarising news and sentiment
+    "sector_mapper": ("default_low", None),        # Haiku 5.5 · Low: lookups of sector, peers, suppliers
+}
+TIER_EFFORTS = {"low": "low", "mid": "medium", "high": "high"}
+SEEDED_MODEL = {"lead": "opus", "strategy_optimizer": "opus", "finance_analyst": "sonnet",
+                "technical_analyst": "sonnet", "research_agent": "sonnet", "news_analyst": "sonnet",
+                "sector_mapper": "haiku"}
+TIER_OF = {"haiku": "default_low", "sonnet": "default_mid", "opus": "default_high"}
+
+
+def ensure_model_choices(db: Session) -> None:
+    """Once: models get their curated effort levels, each default its effort, and model + effort become
+    one choice. Built-in team members still on their first model get their own model + effort; other
+    choices keep running as they did (an effort a default now carries itself is dropped)."""
+    from app.llm.choices import offered_efforts, supported_efforts
+    from app.llm.effort import AUTO, EFFORTS
+    from app.llm.tiers import FALLBACK, is_tier
+    from app.models import UserProfile
+
+    if "model_effort_choices" in dismissed(db, "migration"):
+        return
+    models = {t.slug: t for t in db.exec(select(Tool).where(Tool.kind == "model")).all()}
+    by_id = {t.id: t for t in models.values()}
+    for t in models.values():
+        if is_tier(t.config) or "efforts" in t.config:
+            continue
+        supported = supported_efforts(t.config)
+        if supported:
+            levels = set(offered_efforts(t.config)) | ({t.config.get("effort")} & set(supported))
+            t.config = {**t.config, "efforts": [lv for lv in EFFORTS if lv in levels]}
+            db.add(t)
+    profile = db.get(UserProfile, 1)
+    if profile is None:
+        profile = UserProfile(id=1)
+    for tier, level in TIER_EFFORTS.items():
+        field = f"model_{tier}_effort"
+        if getattr(profile, field) is None:
+            target = by_id.get(getattr(profile, f"model_{tier}_id")) or models.get(FALLBACK[tier])
+            cfg = target.config if target else {}
+            current = cfg.get("effort") if cfg.get("effort") in supported_efforts(cfg) else None
+            # Keep what the default ran at; a built-in model still at its shipped level gets the tier's.
+            setattr(profile, field, level if level in supported_efforts(cfg) else current)
+    db.add(profile)
+    for role in db.exec(select(Role)).all():
+        model = by_id.get(role.model_tool_id)
+        seeded = SEEDED_MODEL.get(role.slug)
+        on_first_model = model is not None and seeded and model.slug in (seeded, TIER_OF.get(seeded))
+        if role.slug in ROLE_CHOICES and on_first_model and role.effort in (None, AUTO):
+            slug, level = ROLE_CHOICES[role.slug]
+            if slug in models:
+                role.model_tool_id, role.effort = models[slug].id, (role.effort if role.is_lead else level)
+        elif model is not None and is_tier(model.config) and role.effort not in (None, AUTO):
+            role.effort = None  # the default carries its own effort now
+        db.add(role)
+    for sk in db.exec(select(Skill)).all():
+        model = by_id.get(sk.lead_model_tool_id)
+        if model is None or (is_tier(model.config) and sk.effort != AUTO):
+            sk.effort = None
+            db.add(sk)
+    db.add(DismissedDefault(kind="migration", slug="model_effort_choices"))
+    db.commit()
+
+
 # Built-in models whose vendor retired them: slug -> old model id. A database still on the old id
 # gets the current built-in (name, model id, prices); a model id you changed yourself is left alone.
 RETIRED_MODELS = {"gemini_pro": "gemini-2.5-pro", "gemini_flash": "gemini-2.5-flash"}
@@ -770,6 +841,7 @@ def seed(db: Session) -> None:
         apply_skill_input_choices(db)
         ensure_role_prompts(db)
         ensure_cache_settings(db)
+        ensure_model_choices(db)
         return
     db.add_all(TOOLS)
     db.commit()
@@ -788,3 +860,4 @@ def seed(db: Session) -> None:
     db.add(DismissedDefault(kind="migration", slug="run_after_team"))  # already set on the new team
     db.commit()
     ensure_cache_settings(db)
+    ensure_model_choices(db)
