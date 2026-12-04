@@ -46,7 +46,7 @@ function ProfileMenu() {
     <div className="pop-anchor" ref={pop.ref}>
       <button className={`profile-btn ${inMenu ? "on" : ""}`} onClick={() => pop.setOpen(!pop.open)} aria-haspopup="menu"
               aria-expanded={pop.open} title="Profile, settings, team and tools">
-        <Avatar size={28} /><Chevron />
+        <Avatar size={34} /><Chevron />
       </button>
       {pop.open && (
         <div className="profile-menu" role="menu">

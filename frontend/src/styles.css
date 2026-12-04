@@ -563,8 +563,6 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
                border-radius: 999px; border: 1px solid transparent; background: none; cursor: pointer; position: relative; }
 .header-chip:hover, .header-chip.active { color: var(--text); border-color: var(--border); background: var(--hover); }
 .header-chip span { font-variant-numeric: tabular-nums; }
-.trash-count { position: absolute; top: -2px; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
-               background: var(--tone-amber); color: #1a1205; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
 .header-mem { position: relative; }
 .header-mem-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 320px; padding: 12px 14px;
                   background: var(--raised); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
@@ -574,3 +572,6 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
 .header-mem-pop tr.total td { border-top: 1px solid var(--border); font-weight: 600; padding-top: 5px; }
 .header-mem-pop p { margin: 0; }
 @media (max-width: 600px) { .support-link span, .header-chip.trash-link + .support-link span { display: none; } .header-mem-pop { right: -60px; width: min(320px, calc(100vw - 32px)); } }
+/* Header icons a little larger than the 16px default */
+.appbar-right svg { width: 20px; height: 20px; }
+.appbar-right .header-chip, .appbar-right .support-link { font-size: 14px; }
