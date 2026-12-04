@@ -297,3 +297,24 @@ class DismissedDefault(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     kind: str = Field(index=True)
     slug: str
+
+
+class UsageRecord(SQLModel, table=True):
+    """Usage of one Research session (Profile → Usage). Kept when the session goes to Trash or is
+    deleted permanently, so the cost history stays complete. Refreshed from the session's trace
+    while the session exists; frozen once it's deleted for good."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    session_id: int = Field(index=True, unique=True)  # no foreign key: outlives the session
+    title: str = ""
+    kind: str = "prompt"  # prompt | skill | scanner
+    source: str = ""  # the skill's or scanner's name
+    first_prompt: str = ""
+    created_at: datetime = Field(default_factory=now, sa_type=UTCDateTime)
+    last_response_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    # {model_id: {"name", "cost" (or None: no price set), "input", "output", "runs"}}
+    by_model: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    cost: float = 0.0
+    unpriced: bool = False  # some runs used a model with no price set: the cost is a lower bound
+    status: str = "active"  # active | trash | deleted
+    deleted_at: datetime | None = Field(default=None, sa_type=UTCDateTime)

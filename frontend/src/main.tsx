@@ -6,7 +6,7 @@ window.addEventListener("error", (e) => reportError(e.message || "Uncaught error
   `${e.filename ?? ""}:${e.lineno ?? ""}:${e.colno ?? ""}\n${e.error?.stack ?? ""}`));
 window.addEventListener("unhandledrejection", (e) => reportError(`Unhandled promise rejection: ${e.reason?.message ?? e.reason}`,
   e.reason?.stack ?? ""));
-import { Chevron, Flask, Gear, Help, Moon, Sun, Users, Wrench } from "./icons";
+import { Chevron, Flask, Gear, Help, Moon, Sun, UsageIcon, Users, Wrench } from "./icons";
 import Logo from "./Logo";
 import HeaderStatus from "./HeaderStatus";
 import { usePopover } from "./Composer";
@@ -18,6 +18,7 @@ import Scanners from "./pages/Scanners";
 import Team from "./pages/Team";
 import Tools from "./pages/Tools";
 import Settings from "./pages/Settings";
+import Usage from "./pages/Usage";
 import { Avatar, SettingsProvider, testMode, useSettings } from "./settings";
 import { ConfirmProvider } from "./confirm";
 import "./styles.css";
@@ -35,7 +36,7 @@ function ProfileMenu() {
   const pop = usePopover();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const inMenu = ["/team", "/tools", "/settings"].some((p) => pathname.startsWith(p));
+  const inMenu = ["/team", "/tools", "/settings", "/usage"].some((p) => pathname.startsWith(p));
   const go = (to: string) => { pop.setOpen(false); navigate(to); };
   const item = (to: string, icon: React.ReactNode, label: string, hint: string) => (
     <button role="menuitem" className={`menu-item ${pathname.startsWith(to) ? "active" : ""}`} onClick={() => go(to)}>
@@ -55,6 +56,7 @@ function ProfileMenu() {
             <div><strong>{profile.name || "Your profile"}</strong><small>{profile.email || "Name, photo, time zone"}</small></div>
           </div>
           {item("/settings", <Gear />, "Profile & settings", "Name, time zone, clock, theme")}
+          {item("/usage", <UsageIcon />, "Usage", "Sessions, models and estimated cost")}
           <div className="menu-sep">Workspace</div>
           {item("/team", <Users />, "Team", "The Lead Analyst and specialists")}
           {item("/tools", <Wrench />, "Tools", "Data sources, connections, models")}
@@ -125,6 +127,7 @@ function App() {
           <Route path="/roles" element={<Navigate to="/team" replace />} />
           <Route path="/tools" element={<Tools />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/usage" element={<Usage />} />
         </Routes>
       </main>
     </div>

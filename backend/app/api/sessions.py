@@ -230,6 +230,10 @@ def purge_sessions(db: Session, ids: list[int]) -> int:
     ids = [i for i in ids if i not in ACTIVE_SESSIONS]
     if not ids:
         return 0
+    from app.usage import refresh as refresh_usage
+
+    # Keep the session's usage (Profile → Usage): a last refresh, then the row outlives the session.
+    refresh_usage(db, list(db.exec(select(ChatSession).where(ChatSession.id.in_(ids))).all()), status="deleted")
     atts = db.exec(select(Attachment).where(Attachment.session_id.in_(ids))).all()
     delete_files(atts)
     db.exec(delete(Attachment).where(Attachment.session_id.in_(ids)))

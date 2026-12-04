@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session, select
 
-from app.api import launch, local_models, profile, sessions, system, trash
+from app.api import launch, local_models, profile, sessions, system, trash, usage
 from app.agents.orchestrator import mark_interrupted_runs
 from app.api.crud import crud_router
 from app.config import CORS_ORIGINS
@@ -64,6 +64,7 @@ for model, prefix in [(Tool, "/tools"), (Connection, "/connections"), (Role, "/t
 app.include_router(sessions.router, prefix="/api")
 app.include_router(trash.router, prefix="/api")
 app.include_router(system.router, prefix="/api")
+app.include_router(usage.router, prefix="/api")
 app.include_router(launch.router, prefix="/api")
 app.include_router(profile.router, prefix="/api")
 app.include_router(local_models.router, prefix="/api")

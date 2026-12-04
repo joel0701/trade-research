@@ -74,3 +74,6 @@ export const TrashIcon = () => (
 export const MemoryIcon = () => (
   <svg {...base}><rect x="3" y="7" width="18" height="10" rx="1.5" /><path d="M7 7v10M11 7v10M15 7v10M6 17v3M18 17v3M10 17v3M14 17v3" /></svg>
 );
+export const UsageIcon = () => (
+  <svg {...base}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
+);
