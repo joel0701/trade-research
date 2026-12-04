@@ -507,13 +507,17 @@ def dismissed(db: Session, kind: str) -> set[str]:
 
 
 TIER_MODELS = [
-    dict(slug="default_low", name="Default: low-level", description="Simple lookups and summaries. Set in Settings.",
+    dict(slug="default_low", name="Default Low Model", description="Simple lookups and summaries. Set in Settings.",
          config={"provider": "tier", "tier": "low"}),
-    dict(slug="default_mid", name="Default: mid-level", description="The everyday workhorse. Set in Settings.",
+    dict(slug="default_mid", name="Default Medium Model", description="The everyday workhorse. Set in Settings.",
          config={"provider": "tier", "tier": "mid"}),
-    dict(slug="default_high", name="Default: high-level", description="Hard reasoning and final answers. Set in Settings.",
+    dict(slug="default_high", name="Default High Model", description="Hard reasoning and final answers. Set in Settings.",
          config={"provider": "tier", "tier": "high"}),
 ]
+
+
+OLD_TIER_NAMES = {"default_low": "Default: low-level", "default_mid": "Default: mid-level",
+                  "default_high": "Default: high-level"}
 
 
 def ensure_tiers(db: Session) -> None:
@@ -527,6 +531,11 @@ def ensure_tiers(db: Session) -> None:
             db.add(t)
             db.flush()
             existing[t.slug] = t
+    for m in TIER_MODELS:  # the earlier built-in names ("Default: low-level") become the current ones
+        t = existing.get(m["slug"])
+        if t is not None and t.name == OLD_TIER_NAMES.get(m["slug"]):
+            t.name = m["name"]
+            db.add(t)
     marker = db.exec(select(DismissedDefault).where(DismissedDefault.kind == "migration",
                                                     DismissedDefault.slug == "model_tiers")).first()
     if marker is None:

@@ -25,7 +25,7 @@ export type ChoiceOption = {
 
 const keyOf = (c: Choice) => `${c.id ?? ""}:${c.effort ?? ""}`;
 const short = (name: string) => name.replace(/^Claude /, "");
-const TIER_SHORT: Record<string, string> = { low: "Low-level", mid: "Mid-level", high: "High-level" };
+const TIER_NAME: Record<string, string> = { low: "Default Low Model", mid: "Default Medium Model", high: "Default High Model" };
 const autoOk = (m: Json) => ["low", "medium", "high"].every((lv) => (m.efforts_supported ?? []).includes(lv));
 
 /** A choice as the pickers show it: a real model with no level gets its default level, if it offers one. */
@@ -53,13 +53,13 @@ export function choiceOptions(models: Json[], { allowAuto = false, current, noDe
     if (m.tier) {
       const target = m.target_name ?? "not set";
       const lv = levelLabel(m.effort);
-      const base = `Default: ${TIER_SHORT[m.tier]?.toLowerCase() ?? m.tier} (${short(target)}${lv ? ` · ${lv}` : ""})`;
-      out.push({ key: keyOf({ id: m.id, effort: null }), id: m.id, effort: null, label: base, group: "Defaults (set in Settings)",
-                 short: `${TIER_SHORT[m.tier] ?? "Default"} · ${short(target)}${lv ? ` · ${lv}` : ""}`, model: m, available });
+      const tierName = TIER_NAME[m.tier] ?? "Default Model";
+      out.push({ key: keyOf({ id: m.id, effort: null }), id: m.id, effort: null, group: "Defaults (set in Settings)",
+                 label: `${tierName}: ${target}${lv ? ` · ${lv}` : ""}`,
+                 short: `${tierName}: ${short(target)}${lv ? ` · ${lv}` : ""}`, model: m, available });
       if (allowAuto && autoOk(m)) {
         out.push({ key: keyOf({ id: m.id, effort: "auto" }), id: m.id, effort: "auto", group: "Defaults (set in Settings)",
-                   label: `Default: ${TIER_SHORT[m.tier]?.toLowerCase()} (${short(target)}) · Auto`,
-                   short: `${TIER_SHORT[m.tier] ?? "Default"} · ${short(target)} · Auto`, model: m, available });
+                   label: `${tierName}: ${target} · Auto`, short: `${tierName}: ${short(target)} · Auto`, model: m, available });
       }
       continue;
     }

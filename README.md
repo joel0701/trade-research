@@ -138,8 +138,8 @@ top tickers, and no AI model runs. You then ask about the results like any resea
 (Research default model, full team). **Skills built on a scanner** (Skills → *Scanner input*) run
 the scan and then the skill's prompt on the results, with the skill's model, in one session.
 
-**Default models:** Settings → *Default models* sets a low-level (Haiku), mid-level (Sonnet) and
-high-level (Opus) model. They're listed first in every model picker; skills, team members and sessions
+**Default models:** Settings → *Default models* sets a Default Low Model (Haiku), Default Medium Model
+(Sonnet) and Default High Model (Opus). They're listed first in every model picker; skills, team members and sessions
 set to a default follow it, so changing a default in Settings updates all of them at once.
 
 **Suggested next steps:** every answer ends with one to three specific follow-up questions that build on
@@ -175,9 +175,9 @@ the request's effort setting, so the final step re-reads the conversation uncach
 trace shows both levels, e.g. `(medium → high)`.
 
 Out of the box: Lead Analyst on Opus 5.5 · Medium with its final analysis at High; Strategy Optimizer on
-Default high-level (Opus 5.5 · High); Finance and
-Technical Analysts on Default mid-level (Sonnet 5.5 · Medium); Research Agent on Sonnet 5.5 · High; News Analyst
-on Sonnet 5.5 · Low; Sector Mapper on Default low-level (Haiku 5.5 · Low).
+Default High Model (Opus 5.5 · High); Finance and
+Technical Analysts on Default Medium Model (Sonnet 5.5 · Medium); Research Agent on Sonnet 5.5 · High; News Analyst
+on Sonnet 5.5 · Low; Sector Mapper on Default Low Model (Haiku 5.5 · Low).
 
 The Lead (Team, or the Research box for a session) can also pick a model at **Auto**: Low, Medium or High per question, from how much the question asks
 (length, number of tickers, comparisons, requests for a strategy or full analysis, attachments). A short

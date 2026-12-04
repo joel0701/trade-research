@@ -193,7 +193,7 @@ def models() -> list[dict]:
                         "available": False, "problem": str(e)}
             row = {**t.model_dump(), **info, "available": info["available"] and t.enabled}
             if info.get("tier"):
-                row["name"] = f"{t.name} ({info['target_name'] or 'not set'})"
+                row["name"] = f"{t.name}: {info['target_name'] or 'not set'}"
             out.append(row)
         out.sort(key=lambda m: (not m.get("tier"), 0))  # defaults first, then the rest in order
         return out

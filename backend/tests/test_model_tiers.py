@@ -18,7 +18,7 @@ def test_defaults_listed_first_and_existing_choices_moved_to_them():
     with TestClient(app) as c:
         models = c.get("/api/models").json()
         assert [m["slug"] for m in models[:3]] == ["default_low", "default_mid", "default_high"]
-        assert models[0]["name"] == "Default: low-level (Claude Haiku 5.5)" and models[0]["provider"] == "anthropic"
+        assert models[0]["name"] == "Default Low Model: Claude Haiku 5.5" and models[0]["provider"] == "anthropic"
         assert models[0]["provider_name"] == "Defaults (set in Settings)" and models[0]["available"]
         ids = {m["slug"]: m["id"] for m in models}
         team = {r["slug"]: r for r in c.get("/api/team").json()}
@@ -42,7 +42,7 @@ def test_changing_a_default_in_settings_reroutes_everything(monkeypatch):
                                                    "final_effort": None})
             c.put("/api/profile", json={"model_high_id": ids["fable"]["id"]})
             assert next(m for m in c.get("/api/models").json() if m["slug"] == "default_high")["name"] \
-                == "Default: high-level (Claude Fable 5.2)"
+                == "Default High Model: Claude Fable 5.2"
             sid = c.post("/api/sessions", json={}).json()["id"]
             send(c, sid, "How is NVDA?")
             lead = next(k for k in fake.calls if "Your team" in k["system"])

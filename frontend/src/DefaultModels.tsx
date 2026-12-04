@@ -7,9 +7,9 @@ import { useSettings } from "./settings";
 import ModelChoiceSelect, { Choice } from "./ModelChoice";
 
 const TIERS = [
-  ["low", "model_low_id", "model_low_effort", "Low-level", "simple lookups and summaries"],
-  ["mid", "model_mid_id", "model_mid_effort", "Mid-level", "the everyday workhorse"],
-  ["high", "model_high_id", "model_high_effort", "High-level", "hard reasoning and final answers"],
+  ["low", "model_low_id", "model_low_effort", "Default Low Model", "simple lookups and summaries"],
+  ["mid", "model_mid_id", "model_mid_effort", "Default Medium Model", "the everyday workhorse"],
+  ["high", "model_high_id", "model_high_effort", "Default High Model", "hard reasoning and final answers"],
 ] as const;
 
 export default function DefaultModels({ compact = false, onChanged }: { compact?: boolean; onChanged?: () => void }) {

@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 
 TIERS = ("low", "mid", "high")
 TIER_SLUGS = {"low": "default_low", "mid": "default_mid", "high": "default_high"}
-TIER_LABELS = {"low": "Default: low-level", "mid": "Default: mid-level", "high": "Default: high-level"}
+TIER_LABELS = {"low": "Default Low Model", "mid": "Default Medium Model", "high": "Default High Model"}
 FALLBACK = {"low": "haiku", "mid": "sonnet", "high": "opus"}  # used until set in Settings
 
 _targets: dict[str, int | None] = {t: None for t in TIERS}  # tier -> Tool id (from the profile)
