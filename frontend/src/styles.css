@@ -598,3 +598,58 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
 .summary-card textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .small-tabs { margin-bottom: 8px; }
 .small-tabs button { padding: 4px 10px; font-size: 13px; }
+
+/* Skill Overview: a market-chart hero band (candlesticks, trend line, volume) over a chart grid */
+.overview.invest-bg {
+  position: relative; isolation: isolate; padding: 168px 18px 18px; border-radius: 14px; border: 1px solid var(--border);
+  background:
+    linear-gradient(color-mix(in srgb, var(--muted) 8%, transparent) 1px, transparent 1px) 0 0 / 100% 48px,
+    linear-gradient(90deg, color-mix(in srgb, var(--muted) 8%, transparent) 1px, transparent 1px) 0 0 / 48px 100%,
+    radial-gradient(1000px 360px at 85% 0%, color-mix(in srgb, var(--tone-blue) 18%, transparent), transparent 65%),
+    linear-gradient(180deg, #0c1a2c, var(--bg) 520px);
+}
+.overview.invest-bg::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 34px; height: 150px; z-index: -1; pointer-events: none;
+  border-radius: 14px 14px 0 0;
+  background: url("/invest-bg.svg") center / cover no-repeat;
+  opacity: .7;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.overview.invest-bg::after {
+  content: "MARKET OVERVIEW"; position: absolute; left: 20px; top: 16px; font-size: 11px; font-weight: 700;
+  letter-spacing: .14em; color: color-mix(in srgb, var(--tone-blue) 80%, var(--text));
+}
+.overview.invest-bg .card {
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .22);
+}
+.overview.invest-bg .summary-card { background: color-mix(in srgb, var(--panel) 94%, transparent); }
+:root[data-theme="light"] .overview.invest-bg {
+  background:
+    linear-gradient(color-mix(in srgb, var(--muted) 10%, transparent) 1px, transparent 1px) 0 0 / 100% 48px,
+    linear-gradient(90deg, color-mix(in srgb, var(--muted) 10%, transparent) 1px, transparent 1px) 0 0 / 48px 100%,
+    radial-gradient(1000px 360px at 85% 0%, color-mix(in srgb, var(--tone-blue) 12%, transparent), transparent 65%),
+    linear-gradient(180deg, #eaf1fa, var(--bg) 520px);
+}
+:root[data-theme="light"] .overview.invest-bg::before { opacity: .6; }
+:root[data-theme="light"] .overview.invest-bg .card { box-shadow: 0 6px 20px rgba(20, 40, 80, .1); }
+
+/* Summary as a readable reference document */
+.summary-body { line-height: 1.55; }
+.summary-body h2 { font-size: 16px; margin: 26px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.summary-body h2:first-child { margin-top: 4px; }
+.summary-body blockquote { margin: 0 0 14px; padding: 12px 16px; border-left: 3px solid var(--tone-blue); border-radius: 0 8px 8px 0;
+                           background: color-mix(in srgb, var(--tone-blue) 9%, transparent); }
+.summary-body blockquote p { margin: 0; }
+.summary-body table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 13px; display: block; overflow-x: auto; }
+.summary-body th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 7px 10px;
+                   background: color-mix(in srgb, var(--muted) 10%, transparent); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.summary-body td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.summary-body tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--muted) 4%, transparent); }
+.summary-body td:first-child { font-weight: 500; }
+.summary-body thead th:empty { display: none; }
+.summary-body li { margin: 3px 0; }
+.summary-body li > table { margin-top: 8px; }
+.summary-body em { color: var(--muted); }

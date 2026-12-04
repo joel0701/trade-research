@@ -87,7 +87,7 @@ export default function SummaryCard({ kind, item, onSave }: {
             <button role="tab" aria-selected={preview} className={preview ? "active" : ""} onClick={() => setPreview(true)}>Preview</button>
           </div>
           {preview
-            ? <div className="summary-body"><Markdown text={editing || "_Empty_"} /></div>
+            ? <div className="summary-body"><Markdown plain text={editing || "_Empty_"} /></div>
             : <textarea rows={16} value={editing} onChange={(e) => setEditing(e.target.value)}
                         placeholder={"## What it does\n…\n\n## How it evaluates\n…\n\n## What you get back\n…"} />}
           <div className="actions">
@@ -97,7 +97,7 @@ export default function SummaryCard({ kind, item, onSave }: {
           </div>
         </>
       ) : has ? (
-        <div className="summary-body"><Markdown text={item.summary} /></div>
+        <div className="summary-body"><Markdown plain text={item.summary} /></div>
       ) : !asking && (
         <p className="muted">{item.id
           ? `No summary yet. Generate one to see how this ${kind} ${kind === "skill" ? "evaluates and what it returns" : "finds stocks and what the results show"}, or write your own.`

@@ -3,6 +3,7 @@
 Edit them in the UI afterwards; this only runs when the tables are empty.
 """
 import json
+from pathlib import Path
 
 from sqlmodel import Session, select
 
@@ -543,6 +544,31 @@ def ensure_lists(db: Session) -> None:
     ensure_stock_lists(db, dismissed(db, "stocklist"))
 
 
+CONTENT = Path(__file__).parent / "content"
+# One-time summary updates for skills the user saved (matched by name or slug): (marker, file, names).
+SKILL_SUMMARIES = [("option_strategy_selector_summary_v1", "option_strategy_selector.md",
+                    {"option strategy selector", "options strategy selector", "option_strategy_selector",
+                     "options_strategy_selector"})]
+
+
+def apply_skill_summaries(db: Session) -> None:
+    """Fill in a summary written for one of your saved skills, once (a later edit of yours stays)."""
+    done = dismissed(db, "summary_update")
+    for marker, filename, names in SKILL_SUMMARIES:
+        if marker in done:
+            continue
+        hits = [k for k in db.exec(select(Skill)).all()
+                if k.name.strip().lower() in names or k.slug in names or "strategy selector" in k.name.lower()]
+        if not hits:
+            continue  # not saved yet: tried again at the next start
+        text = (CONTENT / filename).read_text().strip()
+        for k in hits:
+            k.summary = text
+            db.add(k)
+        db.add(DismissedDefault(kind="summary_update", slug=marker))
+        db.commit()
+
+
 def seed(db: Session) -> None:
     ensure_models(db)
     if db.exec(select(Tool).where(Tool.kind != "model")).first() is not None:
@@ -550,6 +576,7 @@ def seed(db: Session) -> None:
         ensure_scanners(db)
         ensure_lists(db)
         ensure_tiers(db)
+        apply_skill_summaries(db)
         return
     db.add_all(TOOLS)
     db.commit()

@@ -20,7 +20,7 @@ function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: 
   const params: Json[] = skill.params ?? [];
   const sources = (skill.tool_ids ?? []).map((id: number) => tools.find((t) => t.id === id)?.name).filter(Boolean);
   return (
-    <div className="overview">
+    <div className="overview invest-bg">
       <div className="overview-grid">
         <section className="card">
           <h3>Inputs</h3>

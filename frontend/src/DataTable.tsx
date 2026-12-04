@@ -171,6 +171,7 @@ const COMPONENTS = { table: MarkdownTable };
 const PLUGINS = [remarkGfm];
 
 /** Markdown with interactive tables (used for answers and the trace). Re-renders only when the text changes. */
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  return <ReactMarkdown remarkPlugins={PLUGINS} components={COMPONENTS}>{text}</ReactMarkdown>;
+/** plain: tables render as simple tables (no filter or Copy CSV), e.g. in a reference document. */
+export const Markdown = memo(function Markdown({ text, plain = false }: { text: string; plain?: boolean }) {
+  return <ReactMarkdown remarkPlugins={PLUGINS} components={plain ? undefined : COMPONENTS}>{text}</ReactMarkdown>;
 });
