@@ -7,7 +7,7 @@
 | **You provide** | Ticker, direction (up / down / sideways / big move), timeframe, risk tolerance, your max budget in dollars, and the analysis depth (Quick or Deep Scan) |
 | **It checks** | Quick: price action, trend, key levels, earnings timing, IV rank and one expiry. Deep Scan adds: momentum detail, momentum, the ceiling, analyst ratings, sentiment, dark-pool flow, options positioning, IV term structure and skew across several expiries |
 | **You get back** | A recommendation, market context, a signal scorecard, 3 trade options side by side (each sized to your budget), pros/cons, the reasons other structures were skipped, and a management plan |
-| **Structures** | Vertical debit and credit spreads, butterflies and iron butterflies, iron condors, calendars and diagonals, straddles and strangles. Never naked options. |
+| **Structures** | Vertical debit and credit spreads, LEAPS calls, puts and diagonals, butterflies and iron butterflies, iron condors, calendars and diagonals, straddles and strangles. Never naked options. |
 
 ## How it decides
 
@@ -41,7 +41,7 @@ Pick the depth when you run the skill (**Analysis depth**, default **Quick**). B
 |---|---|---|
 | Ticker | Any optionable stock | Required |
 | Direction | Up / Down / Sideways / Big move (direction unknown) | Up |
-| Timeframe | Short (up to 3 weeks) / Medium (3–8 weeks) / Long (2–6 months) | Medium |
+| Timeframe | Short (up to 3 weeks) / Medium (3–8 weeks) / Long (2–6 months) / LEAPS (over 1 year) | Medium |
 | Risk tolerance | Aggressive / Balanced / Conservative | Balanced |
 | **Max Budget** | The most you'll put at risk, e.g. "$2,000" (a range like "$1,500–$2,000" also works) | Required: always asked |
 | **Analysis depth** | Quick / Deep Scan (see above) | Quick |
@@ -77,7 +77,7 @@ Checked before anything is scored.
 | Check | Rule | If it fails |
 |---|---|---|
 | Stock liquidity | Average daily volume ≥ 1M shares | Warn; monthly expiries only |
-| Option liquidity | OI ≥ 500 at each strike (100 absolute minimum); bid-ask ≤ 10% of mid per leg (≤ 5% for 4-leg trades) | Fewer legs (spread instead of condor), monthly expiries, or decline |
+| Option liquidity | OI ≥ 500 at each strike (100 absolute minimum); bid-ask ≤ 10% of mid per leg (≤ 5% for 4-leg trades). LEAPS: OI ≥ 100 and bid-ask ≤ 15% | Fewer legs (spread instead of condor), monthly expiries, or decline |
 | Event in window | Earnings or ex-dividend before expiry? | Apply the earnings rules (§5) |
 | Assignment risk | No short in-the-money call held over an ex-dividend date | Change the expiry or strike |
 
@@ -151,8 +151,23 @@ Each factor is scored from **−2 (bearish)** to **+2 (bullish)**.
 | Short (≤ 3 weeks) | 7–21 | Debit spreads and butterflies. Conservative: no condors under 14 DTE (gamma risk). |
 | Medium (3–8 weeks) | 30–60 | Best for credit spreads and condors (about 45 DTE) and calendars (short 30 / long 60) |
 | Long (2–6 months) | 60–180 | Debit spreads and diagonals (long 90–180 DTE at 0.70Δ, short 30 DTE OTM, rolled monthly). No condors over 60 DTE. |
+| **LEAPS (over 1 year)** | 365+ (usually the January LEAPS 1–2 years out) | Long deep-ITM call or put (0.70–0.80Δ), wide LEAPS debit spreads, LEAPS diagonals ("poor man's covered call"). No credit spreads, condors, butterflies or straddles. See below. |
 
 For debit trades, the expiry lasts about **1.5× the expected thesis timeline**.
+
+**LEAPS (over 1 year)**
+
+Long-dated options for a thesis that needs a year or more to play out, or as a cheaper, defined-risk substitute for owning the stock.
+
+| | Rule |
+|---|---|
+| **Expiry** | More than 365 days out; the nearest January LEAPS that is at least 1.5× the thesis timeline |
+| **Structures** | **Long deep-ITM call or put** (0.70–0.80Δ): moves almost like the stock, maximum loss is the premium. **LEAPS debit spread**: long 0.70–0.80Δ, short at a multi-month target or the ceiling; cheaper, capped gain. **LEAPS diagonal** ("poor man's covered call"): long LEAPS call at 0.75–0.85Δ, sell a 30–45 DTE call at 0.20–0.30Δ above R1 each month to cut the cost. Sideways: long-dated calendar or diagonal, or pass. |
+| **Skipped** | Credit spreads, iron condors, butterflies and straddles: little time decay to collect and capital tied up for a long time |
+| **Volatility** | Vega is large: buy when IV rank is under about 40. When IV is high, spreads are favoured over single long options. |
+| **Earnings** | Several reports fall inside the window, so they don't block the trade; dates are listed, and Conservative risk leans to spreads or deeper ITM strikes |
+| **Sizing** | Maximum loss is the debit plus fees, sized to your Max Budget; the answer compares the cost per contract with 100 shares (capital saved and leverage) |
+| **Dividends** | Long calls don't receive dividends (the yield lost is shown); a diagonal's in-the-money short call is closed or rolled before an ex-dividend date |
 
 ## 7. Choosing the top 3
 
@@ -245,6 +260,7 @@ Always included in the answer.
 | Butterfly | 50–100% return on the debit | 50% of the debit | Close in the final 5–7 days unless pinned at the center |
 | Calendar / diagonal | 20–35% of the debit | 40–50% of the debit, or price > 1× EM from the strike | Close before the front-month expiry |
 | Long straddle / strangle | 25–50% | 40–50% of the debit | Exit before the IV crush; time stop at 50% of DTE |
+| LEAPS (long option, spread or diagonal) | 50–100% of the debit (spreads: 50–75% of max gain) | 35–50% of the debit, or a weekly close through the invalidation level | Review at each earnings report; roll or close with about 6 months left. Diagonal: roll the short call at 50% profit or 7–10 days before it expires |
 
 ## 12. What you get back
 
@@ -288,6 +304,7 @@ Always included in the answer.
 ## Limits
 
 - The framework and its thresholds are **common practitioner rules of thumb, not backtested values**. Treat them as a starting point.
+- **LEAPS** trade thinner, so fills can be worse than the mid price shown, and a year or more of decay and volatility changes makes the estimates rougher.
 - A **Quick** read checks fewer signals and one expiry, so it can miss information a Deep Scan would catch.
 - Dark-pool and analyst data lag, and IBKR or delayed data can make Greeks and IV approximate.
 - Recommendations are research, not advice; nothing is ever placed as an order.

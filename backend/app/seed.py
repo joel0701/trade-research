@@ -549,7 +549,7 @@ CONTENT = Path(__file__).parent / "content"
 OSS_NAMES = {"option strategy selector", "options strategy selector", "option_strategy_selector",
              "options_strategy_selector"}
 # Summaries: (marker, file, names). A new marker rewrites the summary once more.
-SKILL_SUMMARIES = [("option_strategy_selector_summary_v3", "option_strategy_selector.md", OSS_NAMES)]
+SKILL_SUMMARIES = [("option_strategy_selector_summary_v4", "option_strategy_selector.md", OSS_NAMES)]
 # Inputs added to a saved skill, with the prompt section that explains them:
 # (marker, names, param, prompt file appended when the template doesn't use the param yet).
 SKILL_INPUTS = [("option_strategy_selector_depth_v1", OSS_NAMES,
@@ -559,18 +559,22 @@ SKILL_INPUTS = [("option_strategy_selector_depth_v1", OSS_NAMES,
                  "option_strategy_selector_depth.md")]
 
 
-# Choices for inputs a saved skill already has (matched by param name or label): (marker, names, {name: settings}).
+OSS_TIMEFRAMES = ["Short (up to 3 weeks)", "Medium (3-8 weeks)", "Long (2-6 months)", "LEAPS (over 1 year)"]
+# Choices for inputs a saved skill already has (matched by param name or label), and an optional prompt
+# section appended with them (file, a phrase that shows it's already there):
+# (marker, names, {name: settings}, (file, phrase) | None). Options missing from an existing dropdown are added.
 SKILL_INPUT_CHOICES = [("option_strategy_selector_choices_v1", OSS_NAMES, {
     "direction": {"options": ["Up", "Down", "Sideways", "Big move (direction unknown)"], "default": "Up"},
-    "timeframe": {"options": ["Short (up to 3 weeks)", "Medium (3-8 weeks)", "Long (2-6 months)"],
-                  "default": "Medium (3-8 weeks)"},
+    "timeframe": {"options": OSS_TIMEFRAMES, "default": "Medium (3-8 weeks)"},
     "risk": {"options": ["Aggressive", "Balanced", "Conservative"], "default": "Balanced",
              "aliases": ["risk_tolerance", "risk tolerance"]},
     # Not a dropdown: just relabelled.
     "budget": {"label": "Max Budget", "aliases": ["investment amount", "investment_amount", "budget", "max budget"],
                "help": "The most you're willing to put at risk, fees included, e.g. $2,000 (a range like "
                        "$1,500-$2,000 also works)."},
-})]
+}, None), ("option_strategy_selector_leaps_v1", OSS_NAMES, {
+    "timeframe": {"options": OSS_TIMEFRAMES, "default": "Medium (3-8 weeks)"},
+}, ("option_strategy_selector_leaps.md", "LEAPS timeframe"))]
 
 
 def _saved_skills(db: Session, names: set[str]) -> list[Skill]:
@@ -619,7 +623,7 @@ def apply_skill_inputs(db: Session) -> None:
 def apply_skill_input_choices(db: Session) -> None:
     """Turn free-text inputs of one of your saved skills into dropdowns, once."""
     done = dismissed(db, "choices_update")
-    for marker, names, choices in SKILL_INPUT_CHOICES:
+    for marker, names, choices, prompt in SKILL_INPUT_CHOICES:
         if marker in done:
             continue
         hits = _saved_skills(db, names)
@@ -640,8 +644,12 @@ def apply_skill_input_choices(db: Session) -> None:
                         p["options"] = list(c["options"])
                         d = str(p.get("default") or "").lower()
                         p["default"] = next((o for o in c["options"] if d and o.lower().startswith(d)), c["default"])
+                    elif "options" in c:  # already a dropdown: add the choices it lacks
+                        p["options"] = list(p["options"]) + [o for o in c["options"] if o not in p["options"]]
                 params.append(p)
             k.params = params
+            if prompt and prompt[1] not in k.prompt_template:
+                k.prompt_template = k.prompt_template.rstrip() + "\n\n" + (CONTENT / prompt[0]).read_text().strip()
             db.add(k)
         db.add(DismissedDefault(kind="choices_update", slug=marker))
         db.commit()

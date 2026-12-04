@@ -71,3 +71,24 @@ def test_turns_text_inputs_into_choices_once():
         assert by["timeframe"]["default"] == "Medium (3-8 weeks)"
         assert by["risk"]["options"] == ["Aggressive", "Balanced", "Conservative"] and by["risk"]["default"] == "Balanced"
         assert by["budget"]["label"] == "Max Budget" and "options" not in by["budget"]
+        assert by["timeframe"]["options"][-1] == "LEAPS (over 1 year)"
+        assert k.prompt_template.count("## LEAPS timeframe") == 1
+
+
+def test_adds_leaps_to_an_existing_timeframe_dropdown():
+    from app.seed import apply_skill_input_choices
+
+    with TestClient(app), Session(engine) as db:
+        for d in db.exec(select(DismissedDefault).where(DismissedDefault.kind == "choices_update")).all():
+            if d.slug != "option_strategy_selector_leaps_v1":
+                continue
+            db.delete(d)
+        db.add(DismissedDefault(kind="choices_update", slug="option_strategy_selector_choices_v1"))  # v1 ran earlier
+        k = Skill(slug="oss_leaps_t", name="Option Strategy Selector", prompt_template="{timeframe}",
+                  params=[{"name": "timeframe", "label": "Timeframe", "default": "Medium (3-8 weeks)",
+                           "options": ["Short (up to 3 weeks)", "Medium (3-8 weeks)", "Long (2-6 months)"]}])
+        db.add(k); db.commit()
+        apply_skill_input_choices(db)
+        db.refresh(k)
+        assert k.params[0]["options"] == ["Short (up to 3 weeks)", "Medium (3-8 weeks)", "Long (2-6 months)", "LEAPS (over 1 year)"]
+        assert k.params[0]["default"] == "Medium (3-8 weeks)" and "## LEAPS timeframe" in k.prompt_template
