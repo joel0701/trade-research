@@ -78,6 +78,8 @@ class Provider:
     local: bool = False  # a server on this machine or network: no key, available while it answers
     # Thinking models that want their reasoning_content sent back with tool-call turns (Kimi).
     echo_reasoning: bool = False
+    # Takes an OpenAI-style "reasoning_effort" (low / medium / high), mapped from a model's effort.
+    reasoning_effort: bool = False
 
     def key(self) -> str | None:
         if self.local:
@@ -99,10 +101,10 @@ class Provider:
 PROVIDERS: dict[str, Provider] = {p.slug: p for p in [
     Provider("anthropic", "Anthropic", "ANTHROPIC_API_KEY", "anthropic", alt_key_envs=("ANTHROPIC_AUTH_TOKEN",)),
     Provider("openai", "OpenAI", "OPENAI_API_KEY", "openai_compat", "https://api.openai.com/v1", "OPENAI_BASE_URL",
-             max_tokens_param="max_completion_tokens"),
+             max_tokens_param="max_completion_tokens", reasoning_effort=True),
     Provider("google", "Google (Gemini)", "GOOGLE_API_KEY", "openai_compat",
              "https://generativelanguage.googleapis.com/v1beta/openai/", "GOOGLE_BASE_URL",
-             alt_key_envs=("GEMINI_API_KEY",)),
+             alt_key_envs=("GEMINI_API_KEY",), reasoning_effort=True),
     Provider("meta", "Meta (Llama API)", "LLAMA_API_KEY", "openai_compat", "https://api.llama.com/compat/v1/",
              "LLAMA_BASE_URL", stream_usage=False),
     Provider("xai", "xAI (Grok)", "XAI_API_KEY", "openai_compat", "https://api.x.ai/v1", "XAI_BASE_URL"),

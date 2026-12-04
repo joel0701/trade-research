@@ -7,8 +7,9 @@ import { Chip, Database, Gear, Prompt, Radar, Sparkles } from "../icons";
 import SourcePicker, { DataNotes, useSources } from "../SourcePicker";
 import SummaryCard, { DetailTabs, useDetailTab } from "../SummaryCard";
 import ParamField, { initialValue, initialValues, paramOptions } from "../ParamField";
+import EffortSelect, { effortLabel } from "../Effort";
 
-const BLANK = { slug: "", name: "New skill", description: "", prompt_template: "", lead_model_tool_id: null,
+const BLANK = { slug: "", name: "New skill", description: "", prompt_template: "", lead_model_tool_id: null, effort: null,
                 params: [{ name: "ticker", label: "Ticker", default: "" }], tool_ids: [], screener_id: null, summary: "", enabled: true };
 
 /** Overview: what you fill in when running, the model, and the summary of the approach and output. */
@@ -47,6 +48,7 @@ function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: 
           <h3>Model</h3>
           <p className="overview-line"><strong>{model ? model.name : `Research default: ${(leadDefault || "the Lead Analyst's model").replace(/^Default:\s*/, "")}`}</strong>
             {model && !model.available && <span className="error small"> · not available</span>}</p>
+          {skill.effort && <p className="overview-line">Effort: <strong>{effortLabel(skill.effort)}</strong></p>}
           <p className="muted small">Writes the skill's answer. Follow-up questions use the Research default. You can pick
             another model when you run it.</p>
           <p className="muted small">Data: {sources.length ? sources.join(", ") : "the full team's data sources"}.</p>
@@ -187,6 +189,12 @@ export default function Skills() {
                                onChange={(lead_model_tool_id) => set({ lead_model_tool_id })}
                                label="Model the skill runs with"
                                defaultLabel={`Research default (${leadDefault || "Lead Analyst's model"})`} />
+              <EffortSelect value={draft.effort} onChange={(effort) => set({ effort })}
+                            inheritLabel="Not set (the Lead Analyst's setting, else the model's)"
+                            hint="for the skill's run only" />
+              <p className="muted small">Higher effort: more thorough, slower and costs more. Low suits quick lookups;
+                High or above suits multi-step analyses. Specialists keep their own settings, and follow-up questions use
+                the Lead's.</p>
             </Section>
             <Section tone="teal" icon={<Database />} title="Data sources" hint="for the skill's run only">
               <p className="muted small">

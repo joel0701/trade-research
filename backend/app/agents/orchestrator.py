@@ -95,15 +95,18 @@ MOCK_MODEL = ModelConfig(model_id="mock", provider="mock", effort=None, max_toke
 
 
 def _model_for(role: Role, tools: dict[int, Tool]) -> ModelConfig:
+    """The role's model, with the role's own effort if it has one (else the model's)."""
     if mock_mode():  # MOCK_LLM=1: every role uses the free mock
         return MOCK_MODEL
     t = tools.get(role.model_tool_id) if role.model_tool_id else None
-    return ModelConfig.from_tool_config(t.config) if t else ModelConfig()
+    model = ModelConfig.from_tool_config(t.config) if t else ModelConfig()
+    return model.with_effort(role.effort)
 
 
-def _start_run(session_id: int, role: Role, text: str, parent: int | None, model: str | None = None) -> int:
+def _start_run(session_id: int, role: Role, text: str, parent: int | None, model: ModelConfig | None = None) -> int:
     with Session(engine) as db:
-        run = Run(session_id=session_id, role_slug=role.slug, input=text, parent_run_id=parent, model=model)
+        run = Run(session_id=session_id, role_slug=role.slug, input=text, parent_run_id=parent,
+                  model=model.model_id if model else None, effort=model.effort if model else None)
         db.add(run)
         db.commit()
         return run.id
@@ -152,7 +155,7 @@ def repair_history(msgs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 async def consult(specialist: Role, question: str, session_id: int, tools: dict[int, Tool],
                   emit: Emit, parent_run: int) -> str:
     model = _model_for(specialist, tools)
-    run_id = _start_run(session_id, specialist, question, parent_run, model.model_id)
+    run_id = _start_run(session_id, specialist, question, parent_run, model)
     await emit({"type": "specialist_start", "role": specialist.slug, "name": specialist.name, "question": question})
     result = None
     try:
@@ -206,6 +209,7 @@ def _pop_stage(session_id: int) -> dict[str, Any] | None:
         chat.next_turn_model_tool_id = stage.get("model_tool_id")
         chat.next_turn_tool_scope = stage.get("tool_scope") or None
         chat.next_turn_note = stage.get("note") or None
+        chat.next_turn_effort = stage.get("effort") or None
         db.add(chat)
         db.commit()
         return stage
@@ -220,17 +224,18 @@ def _clear_stages(session_id: int) -> None:
             db.commit()
 
 
-def _lead_model_for(chat: ChatSession, lead: Role, tools: dict[int, Tool], override: int | None = None) -> ModelConfig:
+def _lead_model_for(chat: ChatSession, lead: Role, tools: dict[int, Tool], override: int | None = None,
+                    effort: str | None = None) -> ModelConfig:
     """This turn's model (override), else the session's chosen Lead model, if set and usable;
-    otherwise the Lead role's default."""
+    otherwise the Lead role's default. Effort: this turn's (a skill's), else the Lead's, else the model's."""
     if mock_mode():
         return MOCK_MODEL
     model_id = override or chat.lead_model_tool_id
     t = tools.get(model_id) if model_id else None
     if t is not None and t.kind == "model" and t.enabled and model_available(t.config):
-        return ModelConfig.from_tool_config(t.config)
+        return ModelConfig.from_tool_config(t.config).with_effort(effort, lead.effort)
     # The chosen model is gone or its vendor key was removed: use the Lead role's model.
-    return _model_for(lead, tools)
+    return _model_for(lead, tools).with_effort(effort)
 
 
 def apply_scope(scope: list[int] | None, lead: Role, specialists: list[Role],
@@ -299,10 +304,11 @@ def _prepare_turn(session_id: int, user_text: str, attachment_ids: list[int] | N
         turn_model, chat.next_turn_model_tool_id = chat.next_turn_model_tool_id, None
         chat.next_turn_tool_scope = None
         note, chat.next_turn_note = chat.next_turn_note, None
+        turn_effort, chat.next_turn_effort = chat.next_turn_effort, None
         db.add(chat)
         db.commit()
         current = expand_refs(db, user_content)
-        lead_model = _lead_model_for(chat, lead, tools, turn_model)
+        lead_model = _lead_model_for(chat, lead, tools, turn_model, turn_effort)
 
     messages = repair_history(history) + [{"role": "user", "content": current}]
     return tools, lead, specialists, messages, lead_model, note
@@ -330,7 +336,7 @@ async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool],
 
     async def one_turn(text: str, lead: Role, specialists: list[Role], messages: list[dict[str, Any]],
                        model: ModelConfig, note: str | None = None) -> bool:
-        run_id = _start_run(session_id, lead, text, None, model.model_id)
+        run_id = _start_run(session_id, lead, text, None, model)
         turn.update(run_id=run_id, model=model)
         result = None
         try:

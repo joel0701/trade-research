@@ -5,6 +5,21 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, SQLModel, select
 
 from app.db import get_session
+from app.llm.effort import InvalidEffort, normalize
+
+
+def check_effort(body: dict[str, Any], kind: str | None = None) -> None:
+    """Effort on a team member or skill ("effort"), or in a model's config: a known level or empty.
+    Normalized in place (e.g. "High" -> "high", "" -> None); anything else is refused."""
+    try:
+        if "effort" in body:
+            body["effort"] = normalize(body["effort"])
+        cfg = body.get("config")
+        if body.get("kind", kind) == "model" and isinstance(cfg, dict) and "effort" in cfg:
+            # Kept as an explicit null when cleared, so the built-in value isn't filled back in at startup.
+            body["config"] = {**cfg, "effort": normalize(cfg["effort"])}
+    except InvalidEffort as e:
+        raise HTTPException(422, str(e)) from e
 
 
 def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
@@ -24,6 +39,7 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
     @router.post("")
     def create_item(body: dict[str, Any], db: Session = Depends(get_session)) -> dict[str, Any]:
         body.pop("id", None)
+        check_effort(body)
         item = model.model_validate(body)
         db.add(item)
         db.commit()
@@ -36,6 +52,7 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
         if item is None:
             raise HTTPException(404)
         body.pop("id", None)
+        check_effort(body, getattr(item, "kind", None))
         merged = model.model_validate({**item.model_dump(), **body})
         for k, v in merged.model_dump().items():
             setattr(item, k, v)

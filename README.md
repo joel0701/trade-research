@@ -141,6 +141,12 @@ model in the Research box before running a skill, that model runs the skill and 
 model for follow-ups. The box always shows the model the next question will use, from the moment
 you submit.
 
+**Effort** (how hard a model works on each answer: Low, Medium, High, Extra high, Max) is set on a model
+(Tools → Models), and optionally overridden per team member (Team) and, for its own run, per skill (Skills →
+Config → Model). The most specific setting wins; with none set, no effort is sent and the vendor's default
+applies. Claude takes every level; OpenAI and Gemini get the nearest reasoning effort (Low/Medium/High); other
+vendors ignore it. The trace shows the effort each run used. See `backend/app/llm/effort.py`.
+
 Default models: Lead and Strategy Optimizer on Claude Opus 5.5; most specialists on Sonnet 5.5;
 Sector Mapper on Haiku 5.5. Opus, Sonnet and Fable use server-side refusal fallbacks
 (`"fallbacks": "default"` in the model config); remove it to opt out.

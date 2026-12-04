@@ -220,7 +220,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 
 <section id="trace">
   <h2>Trace &amp; cost</h2>
-  <p><b>Show trace</b> (top right of a session) lists every run: the Lead's turn and each specialist it consulted, with model, time, tokens and estimated cost.</p>
+  <p><b>Show trace</b> (top right of a session) lists every run: the Lead's turn and each specialist it consulted, with model, effort (when one was set, e.g. <code>opus-5-5 (high)</code>), time, tokens and estimated cost.</p>
   <ul>
     <li>Expand a run to see what it was asked, the tools it called (with inputs and a preview of results) and its output.</li>
     <li>Each tool call shows its result size in tokens and how much compaction saved (e.g. <code>≈775 tok · −68%</code>). Large results (≈4,000 tokens or more) are amber. Claude's own web search and fetch results are marked <i>(Anthropic)</i>.</li>
@@ -240,7 +240,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <tr><td><span class="tag t-blue">Setup</span></td><td>Name, slug, description, enabled</td><td>How the skill is listed and identified.</td></tr>
     <tr><td><span class="tag t-amber">Scanner input</span></td><td>Built on a scanner (optional)</td><td>Runs that scan first (no AI), then the prompt evaluates the results.</td></tr>
     <tr><td><span class="tag t-purple">Prompt</span></td><td>Prompt template; fields</td><td>Text with <code>{field}</code> placeholders. Each field (<code>name</code>, <code>label</code>, <code>default</code>) is asked for when you run it; values appear in bold in the run card.</td></tr>
-    <tr><td><span class="tag t-green">Model</span></td><td>Model the skill runs with</td><td>Answers the skill's prompt only. Follow-up questions use the Research default.</td></tr>
+    <tr><td><span class="tag t-green">Model</span></td><td>Model the skill runs with; effort</td><td>Answers the skill's prompt only. Follow-up questions use the Research default. <b>Effort</b> (optional) applies to the skill's run only, for the Lead: e.g. Low for a quick lookup, High or above for a multi-step analysis. Not set: the Lead's effort, else the model's. Specialists keep their own. See <a href="#effort">Effort</a>.</td></tr>
     <tr><td><span class="tag t-teal">Data sources</span></td><td>Sources this skill uses (optional)</td><td>Limits the skill's run to these sources (none = full team). Their <i>notes</i> are added to the prompt as a "Data notes" callout. Follow-ups use the full team.</td></tr>
   </table>
   <h3>Running a skill</h3>
@@ -307,7 +307,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 
 <section id="team">
   <h2>Team (Lead &amp; specialists)</h2>
-  <p>Profile menu → <b>Team</b>. The list shows the <b>Lead Analyst</b> first, then the <b>Specialists</b>. Each member has a model, a system prompt (instructions), data sources, an iteration limit, and an enabled switch. Exactly one member is the Lead Analyst.</p>
+  <p>Profile menu → <b>Team</b>. The list shows the <b>Lead Analyst</b> first, then the <b>Specialists</b>. Each member has a model, an optional <b>effort</b> (overrides the model's for that member only; see <a href="#effort">Effort</a>), a system prompt (instructions), data sources, an iteration limit, and an enabled switch. Exactly one member is the Lead Analyst.</p>
   <div class="wrap"><table>
     <tr><th>Member</th><th>Default model</th><th>Focus</th><th>Default sources</th></tr>
     <tr><td><b>Lead Analyst</b></td><td>Opus</td><td>Plans, consults specialists, weighs findings, writes the answer.</td><td>Consults the team</td></tr>
@@ -337,7 +337,16 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <tr><td>Local servers</td><td>none</td><td>Ollama, LM Studio, MLX, any OpenAI-compatible server. See <a href="#local-models">Local models</a>.</td></tr>
   </table>
   <h3>Model config</h3>
-  <p>Each model's JSON config: <code>provider</code>, <code>model_id</code>, <code>max_tokens</code>, prices <code>price_input</code> / <code>price_output</code> / <code>price_cache_read</code> (USD per million tokens, for cost estimates). Claude only: <code>effort</code>, <code>fallbacks</code>, <code>show_thinking</code>. Other vendors: <code>params</code> (extra request fields).</p>
+  <p>Each model's JSON config: <code>provider</code>, <code>model_id</code>, <code>max_tokens</code>, prices <code>price_input</code> / <code>price_output</code> / <code>price_cache_read</code> (USD per million tokens, for cost estimates). Claude only: <code>fallbacks</code>, <code>show_thinking</code>. Other vendors: <code>params</code> (extra request fields). <code>effort</code> is set with the <b>Effort</b> control above the config (Claude, OpenAI and Gemini models).</p>
+  <h3 id="effort">Effort</h3>
+  <p>How hard a model works on each answer: how much it thinks, how thorough it is, and so how long it takes and what it costs. Levels: <b>Low</b>, <b>Medium</b>, <b>High</b>, <b>Extra high</b>, <b>Max</b>. Set in three places; the most specific one that is set wins:</p>
+  <table>
+    <tr><th>Where</th><th>Applies to</th></tr>
+    <tr><td><b>Skill</b> (Skills → Config → Model)</td><td>The Lead, for the skill's own run. Follow-ups go back to the Lead's setting.</td></tr>
+    <tr><td><b>Team member</b> (Team)</td><td>Every run of that member. Lets the Lead and a specialist share a model with different efforts.</td></tr>
+    <tr><td><b>Model</b> (Tools → Models)</td><td>Everything that uses the model, unless a skill or team member sets its own. A default (low/mid/high) uses the effort of the model it points at.</td></tr>
+  </table>
+  <p>Not set anywhere: no effort is sent and the vendor's own default applies (for Claude: Medium on Opus 5.5 and Haiku 5.5, High on Sonnet 5.5). Built-in models come with Opus and Fable at High, Sonnet at Medium and Haiku at Low; choosing <b>Not set</b> on one keeps it unset (startup doesn't put the built-in value back). Claude takes every level. OpenAI and Gemini take Low, Medium or High (Extra high and Max are sent as High; a <code>reasoning_effort</code> in <code>params</code> takes precedence). Other vendors and local models ignore effort.</p>
   <h3>Default models</h3>
   <p>Settings → <b>Default models</b> sets three defaults: <b>low-level</b> (simple lookups and summaries; Haiku unless changed), <b>mid-level</b> (the everyday workhorse; Sonnet) and <b>high-level</b> (hard reasoning and final answers; Opus). They appear first in every model picker (Research, Skills, Team) as "Default: high-level (Claude Opus 5.5)" and so on. Anything set to a default follows it: change mid-level in Settings and every skill and team member on mid-level switches at once. Choosing a specific model instead keeps that model. Out of the box, the Lead uses high-level, most specialists mid-level and the Sector Mapper low-level.</p>
   <h3>Strict team mode</h3>
@@ -351,6 +360,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <tr><td>A scanner run</td><td>None.</td></tr>
     <tr><td>Each specialist</td><td>The model set on it under Team.</td></tr>
   </table>
+  <p>Effort follows the same steps: a skill's effort for its run, else the member's (the Lead's, or the specialist's), else the model's. See <a href="#effort">Effort</a>.</p>
 </section>
 
 <section id="local-models">
@@ -609,6 +619,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <tr><td>Connection</td><td>How to reach a provider; can serve several data sources.</td></tr>
     <tr><td>MCP</td><td>Model Context Protocol: a standard way to connect tool servers.</td></tr>
     <tr><td>Context window</td><td>How much text a model can consider at once, in tokens.</td></tr>
+    <tr><td>Effort</td><td>How hard a model works on each answer (Low to Max): more thinking and thoroughness, more time and cost. Set on a model, a team member or a skill; see <a href="#effort">Effort</a>.</td></tr>
     <tr><td>Token</td><td>A unit of text for models (~4 characters of English).</td></tr>
     <tr><td>Run card</td><td>The coloured first message of a skill or scanner session.</td></tr>
     <tr><td>Research default</td><td>The model used for questions: the session's pick, else the Lead Analyst's model.</td></tr>

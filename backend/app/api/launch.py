@@ -129,6 +129,7 @@ async def run_skill(skill_id: int, body: SkillRun, db: Session = Depends(get_ses
         # The skill's model answers the skill's prompt; follow-up questions use the Research default.
         chat = ChatSession(title=f"{skill.name}: {label}".strip(": "), origin=f"skill:{skill.id}",
                            next_turn_model_tool_id=model_id, lead_model_tool_id=body.lead_model_tool_id,
+                           next_turn_effort=skill.effort,  # the skill's effort, for its run only
                            next_turn_tool_scope=list(skill.tool_ids) or None)  # for the skill's run only
         db.add(chat)
         db.commit()
@@ -141,6 +142,7 @@ async def run_skill(skill_id: int, body: SkillRun, db: Session = Depends(get_ses
     settings, results, scan_label, rows = await scan(scr, dict(scr.params), universe, lines, note)
     chat = ChatSession(title=f"{skill.name}: {label}".strip(": ") + f" ({len(rows)} results)", origin=f"skill:{skill.id}",
                        next_turn_model_tool_id=model_id, lead_model_tool_id=body.lead_model_tool_id,
+                       next_turn_effort=skill.effort,  # the skill's effort, for its run only
                        next_turn_tool_scope=list(skill.tool_ids) or None)
     db.add(chat)
     db.commit()

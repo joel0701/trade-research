@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import DefaultModels from "../DefaultModels";
+import EffortSelect from "../Effort";
 import { api, Json } from "../api";
 import { Field, JsonField, MasterDetail, Toggle, useCrud } from "../admin";
 import { PRICING, PricingIcon, PricingLegend } from "../Pricing";
@@ -26,8 +27,16 @@ const CONNECTION_KIND_HELP: Record<string, string> = {
 };
 
 const MODEL_HELP = 'LLM. Config: {"provider": anthropic|openai|google|meta|xai|mistral|deepseek|moonshot|ollama|lmstudio|mlx|local, "model_id", "max_tokens", '
-  + '"price_input", "price_output", "price_cache_read" (USD per million tokens)}. Claude only: "effort", "fallbacks", '
-  + '"show_thinking". Other vendors: "params" (extra request fields). The vendor\'s API key goes in .env.';
+  + '"price_input", "price_output", "price_cache_read" (USD per million tokens)}. Claude only: "fallbacks", '
+  + '"show_thinking". Other vendors: "params" (extra request fields). "effort" is set with the Effort control. '
+  + 'The vendor\'s API key goes in .env.';
+
+// Vendors that take an effort level: Claude (every level), OpenAI and Gemini (low / medium / high).
+const EFFORT_PROVIDERS: Record<string, string> = {
+  anthropic: "Claude takes every level. Not set: Claude's own default (Medium on Opus 5.5 and Haiku 5.5, High on Sonnet 5.5).",
+  openai: "Sent as OpenAI's reasoning effort (Low, Medium or High; Extra high and Max are sent as High). Not set: OpenAI's default.",
+  google: "Sent as Gemini's reasoning effort (Low, Medium or High; Extra high and Max are sent as High). Not set: Gemini's default.",
+};
 
 function Tabs({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   const tabs: [Tab, string][] = [["sources", "Data sources"], ["connections", "Connections"], ["models", "Models"], ["lists", "Stock lists"], ["trash", "Trash"]];
@@ -254,6 +263,17 @@ export default function Tools() {
             <Field label="Slug" value={t.slug} onChange={(slug) => set({ slug })} />
             <p className="muted small">{MODEL_HELP}</p>
             <Field label="Description" value={t.description} onChange={(description) => set({ description })} multiline rows={2} />
+            {EFFORT_PROVIDERS[t.config?.provider] && (
+              <>
+                <EffortSelect value={t.config?.effort} inheritLabel="Not set (vendor default)"
+                              hint="how hard the model works on each answer"
+                              onChange={(effort) => set({ config: { ...t.config, effort } })} />
+                <p className="muted small" style={{ marginTop: 2 }}>
+                  Higher effort: more thinking and more thorough answers, slower and costs more. Applies wherever this
+                  model is used, unless a team member or skill sets its own. {EFFORT_PROVIDERS[t.config?.provider]}
+                </p>
+              </>
+            )}
             <JsonField label="Config" value={t.config} onChange={(config) => set({ config })} />
             <Toggle label="Strict team mode when this model is the Lead" value={!!t.config?.strict_team}
                     onChange={(on) => set({ config: { ...t.config, strict_team: on } })} />

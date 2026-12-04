@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.config import MAX_LOOP_ITERATIONS
 from app.llm.convert import VENDOR_EXTRA, VENDOR_REASONING, openai_call, safe_tool_id, to_openai_messages, to_openai_tools, vendor_extra
+from app.llm.effort import OPENAI_EFFORT
 from app.llm.providers import Provider
 from app.llm.rate_limit import MAX_RETRIES, MAX_WAIT, RateLimited, explain, is_daily_or_billing, is_rate_limit, retry_after
 
@@ -75,6 +76,8 @@ async def run_agent_openai(*, provider: Provider, model: "ModelConfig", system: 
                               provider.max_tokens_param: model.max_tokens}
     if tools:
         params["tools"] = tools
+    if provider.reasoning_effort and model.effort and "reasoning_effort" not in model.params:
+        params["reasoning_effort"] = OPENAI_EFFORT.get(model.effort, "high")  # "params" can still set it directly
     if provider.stream_usage:
         params["stream_options"] = {"include_usage": True}
 

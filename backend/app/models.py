@@ -98,6 +98,8 @@ class Role(SQLModel, table=True):
     system_prompt: str = ""
     tool_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON))
     max_iterations: int = 12
+    # Effort for this member's runs (low, medium, high, xhigh, max); None = the model's setting.
+    effort: str | None = None
     enabled: bool = True
 
 
@@ -116,8 +118,10 @@ class ChatSession(SQLModel, table=True):
     # Extra instructions for the next turn only (e.g. end a skill's or scanner's answer with
     # suggested next steps), then cleared.
     next_turn_note: str | None = None
+    # Effort for the next turn only (a skill's own effort), then cleared.
+    next_turn_effort: str | None = None
     # Stages to run automatically after the current turn, in order, each with its own model:
-    # [{"text", "model_tool_id", "tool_scope", "note", "hidden", "label"}]. E.g. a skill built on a scanner: the scanner's
+    # [{"text", "model_tool_id", "tool_scope", "note", "effort", "hidden", "label"}]. E.g. a skill built on a scanner: the scanner's
     # analysis (its model), then the skill's evaluation (the skill's model).
     queued_turns: list[dict[str, Any]] | None = Field(default=None, sa_column=Column(JSON))
     # "Don't ask again in this session" for this set of unavailable sources (see app.preflight).
@@ -162,6 +166,7 @@ class Run(SQLModel, table=True):
     session_id: int = Field(foreign_key="chatsession.id", index=True)
     role_slug: str
     model: str | None = None
+    effort: str | None = None  # the effort level sent with this run (None = the vendor's default)
     parent_run_id: int | None = None
     input: str = ""
     output: str = ""
@@ -186,6 +191,8 @@ class Skill(SQLModel, table=True):
     # analysis (with the scanner's model), then the skill's prompt evaluates them (skill's model).
     screener_id: int | None = None
     lead_model_tool_id: int | None = None  # model for the skill's run (first answer); follow-ups use the default
+    # Effort for the skill's run (low … max); None = the Lead's setting, else the model's.
+    effort: str | None = None
     # Data sources sessions from this skill use (empty = the full team's sources).
     tool_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON))
     # Plain-language explanation (Markdown): the approach (data, method, weighting) and what the

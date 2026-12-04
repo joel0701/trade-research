@@ -3,6 +3,7 @@ import { api, Json } from "../api";
 import { Field, MasterDetail, Toggle, useCrud } from "../admin";
 import SourcePicker from "../SourcePicker";
 import { modelLabel } from "../models";
+import EffortSelect, { effortSupportNote, modelEffortText } from "../Effort";
 
 /** The team: the Lead Analyst and the specialists it consults (stored as "roles" in the database). */
 export default function Team() {
@@ -15,7 +16,7 @@ export default function Team() {
       groups={[{ key: "lead", label: "Lead Analyst", match: (r) => !!r.is_lead },
                { key: "specialists", label: "Specialists", match: (r) => !r.is_lead }]}
       blank={{ slug: "", name: "", description: "", is_lead: false, model_tool_id: models[0]?.id ?? null,
-               system_prompt: "", tool_ids: [], max_iterations: 12, enabled: true }}>
+               system_prompt: "", tool_ids: [], max_iterations: 12, effort: null, enabled: true }}>
       {(r, set) => (
         <>
           <Field label="Name" value={r.name} onChange={(name) => set({ name })} />
@@ -33,6 +34,14 @@ export default function Team() {
           {models.find((m) => m.id === r.model_tool_id && !m.available) && (
             <p className="error small">This model's vendor has no API key in .env, so this member will fail until one is added.</p>
           )}
+          <EffortSelect value={r.effort} onChange={(effort) => set({ effort })}
+                        inheritLabel={`Model's setting (${modelEffortText(models.find((m) => m.id === r.model_tool_id))})`}
+                        hint="for this member's runs" />
+          <p className="muted small" style={{ marginTop: 2 }}>
+            Overrides the model's effort for this member only, e.g. High for the Lead, Low for a lookup specialist,
+            while they share a model. {r.is_lead ? "A skill can set its own for its run. " : ""}
+            {effortSupportNote(models.find((m) => m.id === r.model_tool_id))}
+          </p>
           <Field label="System prompt" value={r.system_prompt} onChange={(system_prompt) => set({ system_prompt })} multiline rows={8} />
           <label>Data sources it can use</label>
           <SourcePicker value={r.tool_ids} onChange={(tool_ids) => set({ tool_ids })}

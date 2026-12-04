@@ -164,7 +164,12 @@ def models() -> list[dict]:
             try:
                 p = provider_of(t.config)
                 info = {"provider": p.slug, "provider_name": p.name, "key_env": p.key_env, "available": p.available(),
-                        "local": p.local, "base_url": p.url() if p.local else None}
+                        "local": p.local, "base_url": p.url() if p.local else None,
+                        # The model's own effort (a default reports the model it points at's), and whether
+                        # its vendor takes one: "full" (Claude), "mapped" (low/medium/high only) or "none".
+                        "effort": resolve(t.config).get("effort"),
+                        "effort_support": ("full" if p.api == "anthropic" else "mapped" if p.reasoning_effort
+                                           else "none")}
                 if is_tier(t.config):  # a default: named and grouped as such, pointing at a real model
                     target = target_tool(t.config.get("tier", "mid"))
                     info.update(provider_name="Defaults (set in Settings)", tier=t.config.get("tier"),

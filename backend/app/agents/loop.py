@@ -41,7 +41,9 @@ def client() -> anthropic.AsyncAnthropic:
 class ModelConfig:
     model_id: str = "claude-opus-5-5"
     provider: str = "anthropic"  # see app.llm.providers
-    effort: str | None = "high"  # Claude only
+    # None = the vendor's default. Claude: any of app.llm.effort.EFFORTS; OpenAI and Gemini get the
+    # nearest reasoning_effort; other vendors ignore it. A team member or skill can override it.
+    effort: str | None = None
     max_tokens: int = 32000
     fallbacks: Any = None  # Claude only: "default" -> server-side refusal fallback
     show_thinking: bool = False  # Claude only
@@ -57,6 +59,15 @@ class ModelConfig:
         cfg = resolve(cfg)  # a default (low/mid/high) becomes the model it points at
         known = {k: v for k, v in cfg.items() if k in cls.__dataclass_fields__}
         return cls(**known)
+
+    def with_effort(self, *overrides: str | None) -> "ModelConfig":
+        """This model with the first override that is set (e.g. a skill's, then a team member's)."""
+        from dataclasses import replace
+
+        from app.llm.effort import pick
+
+        chosen = pick(*overrides)
+        return replace(self, effort=chosen) if chosen and chosen != self.effort else self
 
 
 @dataclass

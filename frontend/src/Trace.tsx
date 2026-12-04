@@ -4,7 +4,7 @@ import { Markdown } from "./DataTable";
 import { Json } from "./api";
 
 export type Run = {
-  id: number; role_slug: string; parent_run_id: number | null; model: string | null;
+  id: number; role_slug: string; parent_run_id: number | null; model: string | null; effort?: string | null;
   input: string; output: string; status: "running" | "ok" | "error"; error: string | null;
   tool_calls: { name: string; input: Json; is_error: boolean; output_preview: string;
                 chars?: number; raw_chars?: number; server?: boolean }[];
@@ -41,7 +41,7 @@ function Stats({ r }: { r: Run }) {
   const u = r.usage ?? {};
   return (
     <span className="muted">
-      {shortModel(r.model)} · {secs(r).toFixed(1)}s
+      {shortModel(r.model)}{r.effort ? <span title="Effort for this run"> ({r.effort})</span> : null} · {secs(r).toFixed(1)}s
       {r.status !== "running" && <> · {k((u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0))} in / {k(u.output_tokens)} out</>}
       {r.status !== "running" && (cost != null ? <> · ${cost.toFixed(4)}</> : <> · cost n/a</>)}
     </span>
