@@ -3,10 +3,8 @@
 The response includes the prompt; the UI opens the session and sends it, so the
 results stream into the chat like any other question.
 """
-from datetime import datetime, time as dtime
 from string import Formatter
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -322,22 +320,5 @@ SCAN_SCOPE = (" Work only with the stocks in the scanner results: don't research
               "If the results look incomplete or inconsistent with the scan (few rows, a market that's closed, "
               "'gainers' that are down), say so first and suggest when to re-run, then analyse what's there.")
 
-ET = ZoneInfo("America/New_York")
-
-
-def now_et() -> datetime:
-    return datetime.now(ET)
-
-
-def market_session(now: datetime) -> tuple[str, str]:
-    """(session, note) for US stocks at `now` (weekends; exchange holidays aren't known here)."""
-    t = now.astimezone(ET)
-    if t.weekday() >= 5:
-        return "closed (weekend)", "IBKR ranks on the last session's data; results are often few or stale."
-    if dtime(9, 30) <= t.time() < dtime(16, 0):
-        return "open", ""
-    if dtime(4, 0) <= t.time() < dtime(9, 30):
-        return "pre-market", "IBKR ranks on thin pre-market trading; expect few results and big swings."
-    if dtime(16, 0) <= t.time() < dtime(20, 0):
-        return "after hours", "IBKR ranks on thin after-hours trading; expect few results."
-    return "closed", "Outside trading hours IBKR's ranking is often stale or nearly empty; re-run when the market is open."
+# Kept importable from here (scanner notes use them; tests patch launch.now_et).
+from app.market_time import ET, market_session, now_et  # noqa: E402,F401

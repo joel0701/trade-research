@@ -174,7 +174,7 @@ async def run_agent_openai(*, provider: Provider, model: "ModelConfig", system: 
                                       "raw_chars": meta.get("raw_chars", len(out))})
             return {"type": "tool_result", "tool_use_id": t["id"], "content": out, "is_error": is_error}
 
-        tool_results = list(await asyncio.gather(*(run_one(t) for t in tool_uses)))
+        tool_results = await toolbox.run_calls(tool_uses, lambda t: t["name"], run_one)
         messages.append({"role": "user", "content": tool_results})
         if on_message:
             on_message("user", tool_results, False, None)

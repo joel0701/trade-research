@@ -22,6 +22,8 @@ class PythonTool:
     description: str
     input_schema: dict[str, Any]
     fn: Callable[..., Awaitable[str]]
+    # Seconds a result is reused for the same arguments (see app.tools.cache); 0 = never cached.
+    ttl: float = 0
 
 
 def _ticker_schema(extra: dict | None = None, required: list[str] | None = None) -> dict:
@@ -330,3 +332,16 @@ PYTHON_TOOLS: dict[str, PythonTool] = {
         ddg_search,
     ),
 }
+
+# How long each tool's results are reused, by how fast its data changes. Not listed (0): never cached,
+# e.g. account data, live scanner rankings and stock lists (which have their own refresh schedule).
+TTL = {
+    "ibkr_quote": 10, "massive_quote": 10,
+    "ibkr_bars": 60, "massive_bars": 60, "price_history": 120,
+    "ibkr_option_chain": 60, "massive_option_chain": 60, "options_chain": 60,
+    "technical_snapshot": 300, "massive_offexchange": 120, "massive_news": 300, "ddg_search": 600,
+    "sec_filings": 900, "insider_trades": 3600, "fundamentals": 3600, "finra_short_volume": 3600,
+    "finra_ats_weekly": 6 * 3600, "sec_filing_text": 24 * 3600,
+}
+for _name, _ttl in TTL.items():
+    PYTHON_TOOLS[_name].ttl = _ttl

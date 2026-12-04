@@ -19,7 +19,8 @@ with search and a table of contents; keep it updated when features change.
 ```
 React UI (Vite)  ──/api──►  FastAPI
                              ├─ Orchestrator: Lead Analyst agent loop
-                             │    └─ consult_<specialist> tools → specialist agent loops (run in parallel)
+                             │    └─ consult_<specialist> tools → specialist agent loops (run in parallel;
+                             │       the Strategy Optimizer after the others, with their findings)
                              ├─ Tool registry: Claude models, Python functions,
                              │    Claude server tools (web search/fetch), MCP servers (IBKR, Bigdata.com…)
                              ├─ Scanner engine: rules over computed indicators, or IBKR market scanners
@@ -28,6 +29,13 @@ React UI (Vite)  ──/api──►  FastAPI
 
 - **No agent framework.** `backend/app/agents/loop.py` is a small loop over the Anthropic Messages API.
   The Lead and the specialists share it; a specialist is just a tool the Lead can call.
+- **The Lead's system prompt stays the same from turn to turn**, so the whole conversation stays cached.
+  What changes per question (the date and time, whether the market is open, unavailable sources) is a
+  system note stored right after the question. Specialists get the time and market status in their prompt
+  and report in a fixed format (Findings with source and date, Assessment, Gaps and conflicts).
+- **Data tool results are cached briefly** (`backend/app/tools/cache.py`): seconds for quotes, minutes for
+  bars and option chains, an hour or more for fundamentals and filings. Specialists asking for the same data
+  in one question, or a follow-up asking again, share one fetch. Account data and scanners aren't cached.
 - **Sessions keep the full API history**, including hidden tool calls and thinking blocks, so a
   conversation can be continued exactly. The UI shows only the visible text.
 - **Runs** record every Lead and specialist call (input, output, tool calls, token usage):
@@ -146,6 +154,16 @@ you submit.
 Config → Model). The most specific setting wins; with none set, no effort is sent and the vendor's default
 applies. Claude takes every level; OpenAI and Gemini get the nearest reasoning effort (Low/Medium/High); other
 vendors ignore it. The trace shows the effort each run used. See `backend/app/llm/effort.py`.
+
+The Lead can also be set to **Auto**: Low, Medium or High per question, from how much the question asks
+(length, number of tickers, comparisons, requests for a strategy or full analysis, attachments). A short
+follow-up gets Low; a session's first question is at least Medium. On Claude models that support it, the
+change is sent as a message in the conversation rather than a new top-level setting, so the cached
+conversation stays valid.
+
+**Run after the team** (Team, per specialist; on for the Strategy Optimizer): when the Lead consults this
+member alongside others in one step, it waits for their reports and gets them with its question, so a trade
+structure builds on the technical, volatility and news findings.
 
 Default models: Lead and Strategy Optimizer on Claude Opus 5.5; most specialists on Sonnet 5.5;
 Sector Mapper on Haiku 5.5. Opus, Sonnet and Fable use server-side refusal fallbacks

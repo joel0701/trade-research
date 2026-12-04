@@ -25,3 +25,13 @@ def _no_preflight_prompt(request, monkeypatch):
     from app.api import sessions
 
     monkeypatch.setattr(sessions, "unavailable_report", lambda db, scope=None: None)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_tool_cache():
+    """Each test starts with an empty data tool cache (app.tools.cache)."""
+    from app.tools import cache
+
+    cache.clear()
+    yield
+    cache.clear()

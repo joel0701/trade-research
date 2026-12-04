@@ -98,8 +98,12 @@ class Role(SQLModel, table=True):
     system_prompt: str = ""
     tool_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON))
     max_iterations: int = 12
-    # Effort for this member's runs (low, medium, high, xhigh, max); None = the model's setting.
+    # Effort for this member's runs (low, medium, high, xhigh, max; the Lead also "auto": chosen per
+    # question); None = the model's setting.
     effort: str | None = None
+    # Runs after the other specialists the Lead consults in the same step, and gets their findings (e.g.
+    # the Strategy Optimizer builds trades on the analysts' view instead of working in parallel).
+    run_after_team: bool = False
     enabled: bool = True
 
 

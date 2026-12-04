@@ -93,7 +93,18 @@ When a result is still long after compaction:
   passages merged, up to 8,000 characters, with a count of further matches.
 - Nothing is cut off silently. The agent always knows how much it hasn't read and how to get it.
 
-### 6. Dropping stale tool results (planned, optional)
+### 6. A short cache for repeated calls (built)
+
+Specialists often ask for the same data in one question (the Technical Analyst and the Strategy Optimizer
+both pull a technical snapshot), and follow-ups ask again. Each Python data tool has a time limit
+(`PythonTool.ttl` in `python_tools.py`) that fits how fast its data changes: 10 s for quotes, 60-120 s for
+bars and option chains, 5 min for the technical snapshot and news, 1 h for fundamentals, insider trades and
+short volume, 6 h for weekly ATS data and 24 h for a filing's text. Tools with no limit (account data,
+scanners) are always called. Identical calls made at the same time share one fetch; errors are not kept;
+the cache holds at most 500 results. This saves time and data-vendor requests; the result still counts as
+input to the agent that reads it.
+
+### 7. Dropping stale tool results (planned, optional)
 
 In very long specialist loops, once a large result has been used and the specialist has moved on, it
 can be removed from the re-sent conversation while keeping the model's own notes about it. Anthropic's
@@ -144,6 +155,7 @@ shown in amber. Claude's server-side web search and fetch results are measured t
 | Size recording | `backend/app/agents/loop.py`, `backend/app/llm/openai_loop.py`, `backend/app/llm/mock_loop.py` |
 | SEC filing sections and offset | `backend/app/tools/sec_edgar.py` (`sec_filing_text`, `filing_sections`) |
 | DuckDuckGo result trimming | `backend/app/tools/python_tools.py` (`ddg_search`) |
+| Short cache for repeated calls | `backend/app/tools/cache.py`; time limits at the end of `python_tools.py` |
 | Team limits and strict team mode | `backend/app/agents/orchestrator.py` (`consult_limits`) |
 | Trace display of sizes | `frontend/src/Trace.tsx` |
 | Tests | `backend/tests/test_compact.py`, `test_ddg.py`, `test_run_models.py` |
@@ -158,4 +170,4 @@ in `orchestrator.py`.
 2. If Claude's web fetch dominates, cap its page size in the tool's settings (Tools → Data sources →
    Claude web fetch).
 3. Add summary-first results (technique 2) to price history and option chains.
-4. Consider dropping stale tool results (technique 6) for runs that exceed a size threshold.
+4. Consider dropping stale tool results (technique 7) for runs that exceed a size threshold.

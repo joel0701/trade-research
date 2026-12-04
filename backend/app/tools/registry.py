@@ -15,6 +15,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from app.models import Connection, Tool
+from app.tools.cache import cached
 from app.tools.python_tools import PYTHON_TOOLS
 
 log = logging.getLogger(__name__)
@@ -91,6 +92,9 @@ class Toolbox:
         self.skipped: list[tuple[str, str]] = []  # (tool name, reason) for the trace/logs
         self._stack = AsyncExitStack()
         self._results: dict[str, str] = {}  # long results, kept whole so read_more can page through them
+        # Tools that run after the step's other calls finish (e.g. a specialist that builds on the others'
+        # findings). See run_calls.
+        self.deferred: set[str] = set()
 
     def add(self, definition: dict[str, Any], executor: Executor | None = None) -> None:
         self.definitions.append(definition)
@@ -146,6 +150,21 @@ class Toolbox:
     async def __aexit__(self, *exc: object) -> None:
         await self._stack.aclose()
 
+    async def run_calls(self, calls: list[Any], name_of: Callable[[Any], str],
+                        run_one: Callable[[Any], Awaitable[Any]]) -> list[Any]:
+        """Run one step's tool calls in parallel, except deferred tools, which start once the others have
+        finished. Results come back in the order of `calls`."""
+        import asyncio
+
+        first = [c for c in calls if name_of(c) not in self.deferred]
+        later = [c for c in calls if name_of(c) in self.deferred]
+        done: dict[int, Any] = {}
+        for group in (first, later):
+            if group:
+                for c, r in zip(group, await asyncio.gather(*(run_one(c) for c in group))):
+                    done[id(c)] = r
+        return [done[id(c)] for c in calls]
+
     async def execute(self, name: str, args: dict[str, Any], meta: dict[str, Any] | None = None) -> tuple[str, bool]:
         """Run a client-side tool. Returns (result_text, is_error). JSON results are compacted, and
         long results are split into pages (read_more) instead of being cut off. meta gets the sizes:
@@ -175,8 +194,8 @@ class Toolbox:
         fn_name = tool.config.get("function", tool.slug)
         spec = PYTHON_TOOLS[fn_name]
 
-        async def run(args: dict[str, Any], _fn=spec.fn) -> str:
-            return await _fn(**args)
+        async def run(args: dict[str, Any], _fn=spec.fn, _ttl=spec.ttl) -> str:
+            return await cached(fn_name, _fn, args, _ttl)  # recent identical calls are reused (app.tools.cache)
 
         description = tool.description or spec.description
         if tool.notes:  # limits the agent should know about (e.g. a fixed lookback)

@@ -86,8 +86,73 @@ def to_openai_messages(system: str, messages: list[dict[str, Any]], echo_reasoni
                     msg["reasoning_content"] = reasoning
             out.append(msg)
         elif m["role"] == "system":
-            out.append({"role": "system", "content": _tool_result_text(content)})
+            text = system_text(content)
+            if not text:
+                continue  # an effort change: Claude-only
+            # A per-turn note (date, a skill's instructions): folded into the user's message before it, which
+            # every vendor accepts (some reject system messages after the first).
+            prev = out[-1] if len(out) > 1 else None
+            if prev is not None and prev["role"] == "user" and isinstance(prev["content"], str):
+                prev["content"] += f"\n\n<system-note>\n{text}\n</system-note>"
+            elif prev is not None and prev["role"] == "user":
+                prev["content"] = [*prev["content"], {"type": "text", "text": f"<system-note>\n{text}\n</system-note>"}]
+            else:
+                out.append({"role": "system", "content": text})
     return out
+
+
+# A stored per-turn system message (orchestrator): [{"type": "text", ...}] for an instruction, or one
+# block of this type, {"type": EFFORT_CHANGE, "effort": "medium"}, for an effort change between questions.
+EFFORT_CHANGE = "effort_change"
+
+
+def system_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    return "\n\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text").strip()
+
+
+def effort_change(content: Any) -> str | None:
+    if isinstance(content, list):
+        for b in content:
+            if isinstance(b, dict) and b.get("type") == EFFORT_CHANGE:
+                return b.get("effort")
+    return None
+
+
+def to_claude_messages(messages: list[dict[str, Any]], model_id: str) -> tuple[list[dict[str, Any]], bool]:
+    """The stored conversation as Claude expects it, and whether it carries per-message effort (beta).
+    Models with mid-conversation system messages get them as they are; on others, a note is folded into
+    the user's message before it and effort changes are dropped (the top-level effort is used instead)."""
+    from app.llm.claude_features import supports_message_effort, supports_system_messages
+
+    if not any(m.get("role") == "system" for m in messages):
+        return messages, False
+    sys_ok, effort_ok = supports_system_messages(model_id), supports_message_effort(model_id)
+    out: list[dict[str, Any]] = []
+    uses_effort = False
+    for m in messages:
+        if m.get("role") != "system":
+            out.append(m)
+            continue
+        level = effort_change(m["content"])
+        if level is not None:
+            if effort_ok:
+                out.append({"role": "system", "content": [], "output_config": {"effort": level}})
+                uses_effort = True
+            continue
+        text = system_text(m["content"])
+        if not text:
+            continue
+        if sys_ok:
+            out.append({"role": "system", "content": text})
+        elif out and out[-1]["role"] == "user":
+            prev = out[-1]
+            blocks = [{"type": "text", "text": prev["content"]}] if isinstance(prev["content"], str) else list(prev["content"])
+            out[-1] = {**prev, "content": [*blocks, {"type": "text", "text": f"<system-reminder>\n{text}\n</system-reminder>"}]}
+        else:
+            out.append({"role": "user", "content": [{"type": "text", "text": f"<system-reminder>\n{text}\n</system-reminder>"}]})
+    return out, uses_effort
 
 
 # Extra fields a vendor attaches to a tool call that must be sent back with it, e.g. Gemini 3+

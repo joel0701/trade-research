@@ -7,7 +7,6 @@ Specialists consulted in the same turn run in parallel.
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from datetime import date
 from typing import Any
 
 from sqlmodel import Session, select
@@ -15,7 +14,11 @@ from sqlmodel import Session, select
 from app.agents.loop import Emit, ModelConfig, run_agent
 from app.db import engine
 from app.attachments import expand_refs
+from app.llm.claude_features import default_effort, supports_message_effort
+from app.llm.convert import EFFORT_CHANGE, effort_change
+from app.llm.effort import AUTO, auto_effort
 from app.llm.mock_loop import mock_mode
+from app.market_time import market_clock
 from app.llm.providers import model_available, provider_of
 from app.models import Attachment, ChatSession, Message, Role, Run, Tool, now
 from app.tools.registry import Toolbox, safe_name
@@ -41,15 +44,27 @@ def mark_interrupted_runs() -> int:
         db.commit()
         return len(stale)
 
+# Every specialist reports in this format, so the Lead can see each figure's source and date and what's missing.
 SPECIALIST_SUFFIX = """
 
 You are a specialist on a research team and report to the Lead Analyst, not the end user.
-Use your tools to gather evidence, then reply with concise, factual findings: key numbers,
-dates and sources. Flag uncertainty and stale data explicitly. Do not pad the answer."""
+Use your tools to gather evidence; don't rely on memory for prices, dates or recent events. Be concise and
+factual: no padding, and don't restate the question.
 
+Reply in this format:
+## Findings
+- One bullet per finding: the figure or fact, its date or as-of time, and its source (tool name or URL).
+## Assessment
+Two to four sentences: what the findings mean for the question, with your confidence (high, medium or low) and why.
+## Gaps and conflicts
+Data you couldn't get, data that is delayed or stale (say how old), and sources that disagree. "None" if there are none.
+
+Now: {clock}"""
+
+# The Lead's system prompt stays the same from turn to turn (so the conversation stays cached): the date
+# and anything specific to one turn go in a system message after the question (see _turn_note).
 LEAD_SUFFIX = """
 
-Today's date is {today}.
 Your team (consult them with the consult_* tools; call several at once when their work is independent):
 {team}
 Consult only the specialists the question needs. Simple questions may need none.
@@ -59,7 +74,12 @@ the same step, in parallel, then write your answer. Consult the same specialist 
 answer left a specific gap. Limits per question: {max_consults} consult(s) per specialist, {max_total} in total.
 Documents the user attaches are visible only to you. When a specialist needs their contents,
 put the relevant figures or excerpts in the consult context.
+Each question comes with a system note giving the current date and time (and sometimes instructions for that
+question): use it for dates and to judge how recent data is.
 This is research and education, not personalised financial advice."""
+# Shown in the team list for a member that runs after the others (Role.run_after_team).
+AFTER_TEAM_NOTE = (" Runs after the other specialists you consult in the same step and receives their findings, "
+                   "so consult it together with them.")
 
 
 # Every Lead answer ends with suggested follow-up questions; the UI makes them clickable and puts the
@@ -100,13 +120,14 @@ def _model_for(role: Role, tools: dict[int, Tool]) -> ModelConfig:
         return MOCK_MODEL
     t = tools.get(role.model_tool_id) if role.model_tool_id else None
     model = ModelConfig.from_tool_config(t.config) if t else ModelConfig()
-    return model.with_effort(role.effort)
+    return model.with_effort(None if role.effort == AUTO else role.effort)
 
 
 def _start_run(session_id: int, role: Role, text: str, parent: int | None, model: ModelConfig | None = None) -> int:
     with Session(engine) as db:
         run = Run(session_id=session_id, role_slug=role.slug, input=text, parent_run_id=parent,
-                  model=model.model_id if model else None, effort=model.effort if model else None)
+                  model=model.model_id if model else None,
+                  effort=(model.message_effort or model.effort) if model else None)
         db.add(run)
         db.commit()
         return run.id
@@ -138,10 +159,15 @@ def _record_error(session_id: int, message: str, model_id: str | None) -> None:
 
 
 def repair_history(msgs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Drop an assistant tool_use turn left without results (e.g. after a crash),
-    which the API would otherwise reject."""
+    """Drop what the API would reject in a stored conversation: an assistant tool_use turn left without
+    results (e.g. after a crash), and a per-turn system note not followed by an answer (a turn that
+    failed). Deterministic, so the same history always gives the same (cacheable) prefix."""
     out: list[dict[str, Any]] = []
     for i, m in enumerate(msgs):
+        if m["role"] == "system" and effort_change(m["content"]) is None:
+            nxt = msgs[i + 1] if i + 1 < len(msgs) else None
+            if nxt is None or nxt["role"] != "assistant":
+                continue
         has_tool_use = m["role"] == "assistant" and any(b.get("type") == "tool_use" for b in m["content"])
         nxt = msgs[i + 1] if i + 1 < len(msgs) else None
         answered = nxt is not None and nxt["role"] == "user" and any(
@@ -162,7 +188,7 @@ async def consult(specialist: Role, question: str, session_id: int, tools: dict[
         async with Toolbox([tools[i] for i in specialist.tool_ids if i in tools]) as toolbox:
             result = await run_agent(
                 model=model,
-                system=specialist.system_prompt + SPECIALIST_SUFFIX,
+                system=specialist.system_prompt + SPECIALIST_SUFFIX.format(clock=market_clock()),
                 messages=[{"role": "user", "content": question}],
                 toolbox=toolbox, emit=emit, stream_text=False,
                 max_iterations=specialist.max_iterations, source=specialist.slug,
@@ -190,11 +216,11 @@ async def run_turn(session_id: int, user_text: str, attachment_ids: list[int] | 
         raise TurnInProgress(f"Session {session_id} is already working on a question.")
     ACTIVE_SESSIONS.add(session_id)
     try:
-        prepared = _prepare_turn(session_id, user_text, attachment_ids, hidden)
+        prepared = _prepare_turn(session_id, user_text, attachment_ids, hidden, excluded or [])
     except Exception:
         ACTIVE_SESSIONS.discard(session_id)
         raise
-    async for event in _run_prepared(session_id, user_text, *prepared, excluded=excluded or []):
+    async for event in _run_prepared(session_id, user_text, *prepared):
         yield event
 
 
@@ -227,13 +253,14 @@ def _clear_stages(session_id: int) -> None:
 def _lead_model_for(chat: ChatSession, lead: Role, tools: dict[int, Tool], override: int | None = None,
                     effort: str | None = None) -> ModelConfig:
     """This turn's model (override), else the session's chosen Lead model, if set and usable;
-    otherwise the Lead role's default. Effort: this turn's (a skill's), else the Lead's, else the model's."""
+    otherwise the Lead role's default. Effort: this turn's (a skill's, or Auto's choice), else the Lead's,
+    else the model's."""
     if mock_mode():
         return MOCK_MODEL
     model_id = override or chat.lead_model_tool_id
     t = tools.get(model_id) if model_id else None
     if t is not None and t.kind == "model" and t.enabled and model_available(t.config):
-        return ModelConfig.from_tool_config(t.config).with_effort(effort, lead.effort)
+        return ModelConfig.from_tool_config(t.config).with_effort(effort, None if lead.effort == AUTO else lead.effort)
     # The chosen model is gone or its vendor key was removed: use the Lead role's model.
     return _model_for(lead, tools).with_effort(effort)
 
@@ -262,7 +289,37 @@ def apply_scope(scope: list[int] | None, lead: Role, specialists: list[Role],
     return lead, specialists
 
 
-def _prepare_turn(session_id: int, user_text: str, attachment_ids: list[int] | None = None, hidden: bool = False):
+def _turn_note(note: str | None, excluded: list[str]) -> str:
+    """The system note that follows a question: the current time, plus instructions for this turn only."""
+    parts = [f"Current date and time: {market_clock()}"]
+    if note:
+        parts.append(note)
+    if excluded:
+        parts.append("These data sources are unavailable for this question; the user chose to continue without them: "
+                     + "; ".join(excluded) + ". Where that limits the answer, say so briefly.")
+    return "\n\n".join(parts)
+
+
+def _turn_effort(history: list[dict[str, Any]], model: ModelConfig, base: str | None) -> tuple[ModelConfig, str | None]:
+    """How this turn's effort is applied, and the effort-change message to store before the question.
+
+    On Claude models with per-message effort, the top-level effort stays at the session's base level
+    (so the cached conversation stays valid) and a change is a message in the conversation, kept there
+    for good. Other models take this turn's effort at the top level (a change re-reads the conversation
+    uncached)."""
+    from dataclasses import replace
+
+    if mock_mode() or model.provider != "anthropic" or not supports_message_effort(model.model_id):
+        return model, None
+    default = default_effort(model.model_id)
+    current = next((lv for m in reversed(history) if m["role"] == "system"
+                    and (lv := effort_change(m["content"])) is not None), None) or base or default
+    wanted = model.effort or default
+    return replace(model, effort=base, message_effort=wanted), (wanted if wanted != current else None)
+
+
+def _prepare_turn(session_id: int, user_text: str, attachment_ids: list[int] | None = None, hidden: bool = False,
+                  excluded: list[str] | None = None):
     # expire_on_commit=False: roles/tools are used after this block closes.
     with Session(engine, expire_on_commit=False) as db:
         chat = db.get(ChatSession, session_id)
@@ -290,6 +347,25 @@ def _prepare_turn(session_id: int, user_text: str, attachment_ids: list[int] | N
         # so files stay on disk instead of being copied into every saved message.
         user_content = [{"type": "attachment_ref", "attachment_id": a.id, "filename": a.filename} for a in atts]
         user_content.append({"type": "text", "text": user_text})
+
+        # This turn's model and effort. A skill's or scanner's own model runs just its first answer; later
+        # turns use the session's model. Effort: a skill's, else Auto's choice for this question, else the
+        # Lead's, else the model's.
+        turn_model, chat.next_turn_model_tool_id = chat.next_turn_model_tool_id, None
+        turn_effort, chat.next_turn_effort = chat.next_turn_effort, None
+        auto = None
+        if lead.effort == AUTO and not turn_effort:
+            auto, why = auto_effort(user_text, len(atts), follow_up=any(m["role"] == "assistant" for m in history))
+            log.info("Session %s: Auto effort %s (%s)", session_id, auto, why)
+        base = _lead_model_for(chat, lead, tools, turn_model).effort  # the level with no per-turn choice
+        lead_model, effort_msg = _turn_effort(history, _lead_model_for(chat, lead, tools, turn_model, turn_effort or auto),
+                                              base)
+        added: list[dict[str, Any]] = []
+        if effort_msg:  # before the question: it applies from this turn on
+            content = [{"type": EFFORT_CHANGE, "effort": effort_msg}]
+            db.add(Message(session_id=session_id, role="system", content=content, visible=False))
+            added.append({"role": "system", "content": content})
+
         msg = Message(session_id=session_id, role="user", content=user_content, visible=not hidden)
         db.add(msg)
         db.flush()
@@ -300,24 +376,24 @@ def _prepare_turn(session_id: int, user_text: str, attachment_ids: list[int] | N
             first = user_text.strip().splitlines()[0][:80] if user_text.strip() else ""
             chat.title = first or (atts[0].filename if atts else chat.title)
         chat.updated_at = now()
-        # A skill's or scanner's own model runs just its first answer; later turns use the session's model.
-        turn_model, chat.next_turn_model_tool_id = chat.next_turn_model_tool_id, None
         chat.next_turn_tool_scope = None
         note, chat.next_turn_note = chat.next_turn_note, None
-        turn_effort, chat.next_turn_effort = chat.next_turn_effort, None
+        # After the question: the time and this turn's instructions, as a system message, stored so the
+        # conversation the API saw stays the same on later turns (and cached).
+        turn_note = [{"type": "text", "text": _turn_note(note, excluded or [])}]
+        db.add(Message(session_id=session_id, role="system", content=turn_note, visible=False))
         db.add(chat)
         db.commit()
         current = expand_refs(db, user_content)
-        lead_model = _lead_model_for(chat, lead, tools, turn_model, turn_effort)
 
-    messages = repair_history(history) + [{"role": "user", "content": current}]
-    return tools, lead, specialists, messages, lead_model, note
+    messages = (repair_history(history) + added + [{"role": "user", "content": current}]
+                + [{"role": "system", "content": turn_note}])
+    return tools, lead, specialists, messages, lead_model
 
 
 async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool], lead: Role,
                         specialists: list[Role], messages: list[dict[str, Any]],
-                        lead_model: ModelConfig, note: str | None = None,
-                        excluded: list[str] | None = None) -> AsyncIterator[dict[str, Any]]:
+                        lead_model: ModelConfig) -> AsyncIterator[dict[str, Any]]:
     """Run the Lead for this turn, then any queued follow-on stages (e.g. a skill evaluating a
     scanner's analysis), each with its own model. All in one background task and one stream."""
     queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
@@ -335,13 +411,14 @@ async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool],
             db.commit()
 
     async def one_turn(text: str, lead: Role, specialists: list[Role], messages: list[dict[str, Any]],
-                       model: ModelConfig, note: str | None = None) -> bool:
+                       model: ModelConfig) -> bool:
         run_id = _start_run(session_id, lead, text, None, model)
         turn.update(run_id=run_id, model=model)
         result = None
         try:
             async with Toolbox([tools[i] for i in lead.tool_ids if i in tools]) as toolbox:
                 consults: dict[str, int] = {}
+                reports: list[tuple[str, str]] = []  # (specialist, report) this question, for run_after_team members
                 per_role, max_total, strict = consult_limits(model)
                 for spec in specialists:
                     async def run_spec(args: dict, _spec=spec) -> str:
@@ -356,11 +433,17 @@ async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool],
                         q = args.get("question", "")
                         if args.get("context"):
                             q += f"\n\nContext from the Lead:\n{args['context']}"
+                        if _spec.run_after_team and reports:
+                            # Runs after the others in its step (toolbox.deferred), so it builds on their findings.
+                            q += "\n\nFindings from the team for this question:\n\n" + "\n\n".join(
+                                f"### {name}\n{text}" for name, text in reports)
                         if strict:
                             q += STRICT_CONCISE
                         report = await consult(_spec, q, session_id, tools, emit, run_id)
                         if strict and len(report) > STRICT_REPORT_CHARS:
                             report = report[:STRICT_REPORT_CHARS] + "\n…[trimmed: strict team mode]"
+                        if not _spec.run_after_team:
+                            reports.append((_spec.name, report))
                         return report
 
                     toolbox.add({
@@ -375,17 +458,15 @@ async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool],
                             "required": ["question"],
                         },
                     }, run_spec)
-                team = "\n".join(f"- consult_{s.slug}: {s.name}. {s.description}" for s in specialists) or "(none)"
-                system = lead.system_prompt + LEAD_SUFFIX.format(today=date.today().isoformat(), team=team,
-                                                                 max_consults=per_role, max_total=max_total)
+                    if spec.run_after_team:
+                        toolbox.deferred.add(safe_name(f"consult_{spec.slug}"))
+                team = "\n".join(f"- consult_{s.slug}: {s.name}. {s.description}"
+                                 + (AFTER_TEAM_NOTE if s.run_after_team else "") for s in specialists) or "(none)"
+                # Nothing here changes between turns (the date and per-turn notes follow the question instead).
+                system = lead.system_prompt + LEAD_SUFFIX.format(team=team, max_consults=per_role, max_total=max_total)
                 if strict:
                     system += STRICT_LEAD_NOTE
                 system += "\n\n" + NEXT_STEPS
-                if note:
-                    system += "\n\n" + note
-                if excluded:
-                    system += ("\n\nThese data sources are unavailable for this question; the user chose to continue "
-                               "without them: " + "; ".join(excluded) + ". Where that limits the answer, say so briefly.")
                 result = await run_agent(model=model, system=system, messages=messages, toolbox=toolbox,
                                          emit=emit, on_message=on_message, max_iterations=lead.max_iterations)
             _finish_run(run_id, result)
@@ -406,12 +487,12 @@ async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool],
 
     async def work() -> None:
         try:
-            ok = await one_turn(user_text, lead, specialists, messages, lead_model, note)
+            ok = await one_turn(user_text, lead, specialists, messages, lead_model)
             while ok and (stage := _pop_stage(session_id)) is not None:
                 await emit({"type": "stage", "label": stage.get("label", "")})
-                _, s_lead, s_specs, s_messages, s_model, s_note = _prepare_turn(session_id, stage["text"], None,
+                _, s_lead, s_specs, s_messages, s_model = _prepare_turn(session_id, stage["text"], None,
                                                                          bool(stage.get("hidden", True)))
-                ok = await one_turn(stage["text"], s_lead, s_specs, s_messages, s_model, s_note)
+                ok = await one_turn(stage["text"], s_lead, s_specs, s_messages, s_model)
             if not ok:
                 _clear_stages(session_id)  # don't run later stages on a failed result
         finally:

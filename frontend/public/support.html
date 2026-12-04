@@ -319,6 +319,8 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <tr><td>Research Agent</td><td>Sonnet</td><td>Deep web research on open questions.</td><td>Web search, web fetch</td></tr>
   </table></div>
   <p>The Lead sees each specialist's name and description when deciding whom to consult, so clear, non-overlapping descriptions make routing more consistent.</p>
+  <p><b>Run after the other specialists</b> (a switch per specialist; on for the Strategy Optimizer): when the Lead consults this member together with others, it waits for their reports and gets them with its question, so a strategy builds on the technical, volatility and news findings. It's slower, since it no longer runs at the same time as them.</p>
+  <p>Every specialist gets the current date, time and market status, and reports in the same format: <b>Findings</b> (each with its date and source), <b>Assessment</b>, and <b>Gaps and conflicts</b>. The built-in prompts include a short method for each role. If you edited a built-in prompt, your version is kept.</p>
 </section>
 
 <section id="models">
@@ -347,6 +349,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <tr><td><b>Model</b> (Tools → Models)</td><td>Everything that uses the model, unless a skill or team member sets its own. A default (low/mid/high) uses the effort of the model it points at.</td></tr>
   </table>
   <p>Not set anywhere: no effort is sent and the vendor's own default applies (for Claude: Medium on Opus 5.5 and Haiku 5.5, High on Sonnet 5.5). Built-in models come with Opus and Fable at High, Sonnet at Medium and Haiku at Low; choosing <b>Not set</b> on one keeps it unset (startup doesn't put the built-in value back). Claude takes every level. OpenAI and Gemini take Low, Medium or High (Extra high and Max are sent as High; a <code>reasoning_effort</code> in <code>params</code> takes precedence). Other vendors and local models ignore effort.</p>
+  <p><b>Auto</b> (the Lead Analyst only): Low, Medium or High for each question, from how much it asks: its length, how many tickers it names, comparisons and screens, requests for a strategy or full analysis, and attached documents. A short follow-up that names no ticker gets Low; a session's first question is at least Medium. The trace shows the level each question used. A skill's own effort still wins for its run.</p>
   <h3>Default models</h3>
   <p>Settings → <b>Default models</b> sets three defaults: <b>low-level</b> (simple lookups and summaries; Haiku unless changed), <b>mid-level</b> (the everyday workhorse; Sonnet) and <b>high-level</b> (hard reasoning and final answers; Opus). They appear first in every model picker (Research, Skills, Team) as "Default: high-level (Claude Opus 5.5)" and so on. Anything set to a default follows it: change mid-level in Settings and every skill and team member on mid-level switches at once. Choosing a specific model instead keeps that model. Out of the box, the Lead uses high-level, most specialists mid-level and the Sector Mapper low-level.</p>
   <h3>Strict team mode</h3>
@@ -523,8 +526,8 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <li><b>Checks:</b> the unavailable-sources check (held for your decision if needed).</li>
     <li><b>Model:</b> a one-time model for this turn if set (a skill's run), otherwise the session's model, otherwise the Lead Analyst's model. A chosen model without a key or server falls back to the Lead Analyst's model.</li>
     <li><b>Scope:</b> a skill that names data sources limits its own run to them; specialists left without sources aren't offered to the Lead. Follow-ups use the full team.</li>
-    <li><b>Lead loop:</b> the Lead reads the whole session, then consults specialists (in parallel when it asks for several at once) within the <a href="#limits">team limits</a>.</li>
-    <li><b>Specialist loops:</b> each specialist calls its data tools; results are compacted and paged (<a href="#tool-results">details</a>); it returns a report.</li>
+    <li><b>Lead loop:</b> the Lead reads the whole session, plus a note with the current date, time and market status, then consults specialists (in parallel when it asks for several at once; a member set to run after the team goes last, with the others' findings) within the <a href="#limits">team limits</a>.</li>
+    <li><b>Specialist loops:</b> each specialist calls its data tools; results are cached briefly, compacted and paged (<a href="#tool-results">details</a>); it returns a report.</li>
     <li><b>Answer:</b> the Lead writes the answer, ending with suggested next steps. Everything is saved and traced.</li>
     <li><b>Queued stages:</b> some runs chain stages in one background task; they continue even if you leave the page, and stop if a stage fails.</li>
   </ol>
@@ -553,6 +556,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <li><b>Compaction (lossless):</b> JSON lists of similar objects become tables (<code>columns</code> + <code>rows</code>, field names once); empty fields dropped; floats rounded to 4 decimals (4 significant digits below 1); no whitespace. Applied only when smaller.</li>
     <li><b>Paging instead of cutting:</b> results over 16,000 characters (~4,000 tokens) are sent as a first page ending at a line break, with a note on what's left. The agent reads on, or searches the whole result for a keyword, with the <code>read_more</code> tool.</li>
     <li><b>SEC filings:</b> start with a list of the filing's sections; jump with <code>find</code>, continue with <code>offset</code>.</li>
+    <li><b>Short cache:</b> each data tool's results are reused for a time that fits how fast its data changes: 10 seconds for quotes, 1-2 minutes for bars and option chains, 5 minutes for the technical snapshot and news, an hour for fundamentals, insider trades and short volume, a day for a filing's text. Identical requests made at the same time share one fetch. Account data and scanners are never cached; errors aren't kept.</li>
     <li><b>Measured:</b> the trace shows each result's size and the saving. Claude's web search/fetch results are measured but processed by Anthropic, so they can't be paged.</li>
   </ul>
   <p>Full details: <code>docs/tool-results.md</code> in the project.</p>

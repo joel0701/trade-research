@@ -25,8 +25,15 @@ def effort(call):
     return (call.get("output_config") or {}).get("effort")
 
 
+def lead_effort(call):
+    """The effort a Lead call runs at: the last per-message effort change (models that take one), else the top level."""
+    changes = [m["output_config"]["effort"] for m in call["messages"]
+               if m["role"] == "system" and m.get("output_config")]
+    return changes[-1] if changes else effort(call)
+
+
 def lead_efforts(fake):
-    return [effort(k) for k in fake.calls if "Your team" in k["system"]]
+    return [lead_effort(k) for k in fake.calls if "Your team" in k["system"]]
 
 
 def specialist_efforts(fake):

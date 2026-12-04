@@ -12,6 +12,12 @@ from app.tools import ibkr_gateway
 from tests.test_orchestrator import FakeClient
 
 
+def system_notes(call):
+    """The text of the system messages sent with a call (per-question notes)."""
+    return "\n".join(b.get("text", "") for m in call["messages"] if m["role"] == "system"
+                     for b in (m["content"] if isinstance(m["content"], list) else [{"text": m["content"]}]))
+
+
 def events(c, sid, body):
     with c.stream("POST", f"/api/sessions/{sid}/messages", json=body) as r:
         assert r.status_code == 200, r.read()
@@ -108,13 +114,17 @@ def test_preflight_pending_prompt_and_decisions_are_recorded(monkeypatch):
         assert [m["role"] for m in msgs] == ["notice", "notice", "user", "assistant"]
         assert msgs[1]["notice"]["decision"] == "continued_remember"
         lead_call = next(k for k in fake.calls if "Your team" in k["system"])
-        assert "unavailable for this question" in lead_call["system"] and "SEC EDGAR filings" in lead_call["system"]
+        note_text = system_notes(lead_call)
+        assert "unavailable for this question" in note_text and "SEC EDGAR filings" in note_text
+        assert "unavailable" not in lead_call["system"]  # the system prompt stays the same turn to turn (cache)
         # Notices are never sent to the model.
-        assert all(m["role"] in ("user", "assistant") for m in lead_call["messages"])
+        assert all(m["role"] in ("user", "assistant", "system") for m in lead_call["messages"])
+        assert "continued_remember" not in json.dumps(lead_call["messages"])
 
         # Later questions under "don't ask again" still get a note.
         fake.calls.clear()
         assert events(c, sid, {"text": "And AMD?"})[-1]["type"] == "done"
         msgs = c.get(f"/api/sessions/{sid}").json()["messages"]
         assert msgs[-3]["role"] == "notice" and msgs[-3]["notice"]["decision"] == "remembered"
-        assert all(m["role"] in ("user", "assistant") for m in next(k for k in fake.calls if "Your team" in k["system"])["messages"])
+        assert all(m["role"] in ("user", "assistant", "system")
+                   for m in next(k for k in fake.calls if "Your team" in k["system"])["messages"])

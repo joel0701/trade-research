@@ -113,8 +113,10 @@ def test_full_turn(monkeypatch):
     # Full history (incl. hidden tool plumbing) is persisted for continuation.
     with Session(engine) as db:
         rows = db.exec(select(Message).where(Message.session_id == sid).order_by(Message.id)).all()
-        assert [m.role for m in rows] == ["user", "assistant", "user", "assistant"]
-        assert rows[2].visible is False
+        # The question, its system note (date and time), then the Lead's tool use, results and answer.
+        assert [m.role for m in rows] == ["user", "system", "assistant", "user", "assistant"]
+        assert rows[1].visible is False and "Current date and time:" in rows[1].content[0]["text"]
+        assert rows[3].visible is False
         assert db.exec(select(Run).where(Run.session_id == sid)).all()
 
 

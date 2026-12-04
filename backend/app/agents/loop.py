@@ -5,7 +5,6 @@ calls (in parallel), feed results back, repeat until the model is done. Kept man
 (rather than the SDK tool runner) so we control streaming to the UI, persistence of
 every message, and dispatch to specialist sub-agents.
 """
-import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable
@@ -14,7 +13,8 @@ from typing import Any
 
 import anthropic
 
-from app.llm.convert import strip_vendor_extra
+from app.llm.claude_features import MESSAGE_EFFORT_BETA
+from app.llm.convert import strip_vendor_extra, to_claude_messages
 
 from app.config import MAX_LOOP_ITERATIONS
 from app.llm.mock_loop import mock_mode, run_agent_mock
@@ -51,6 +51,9 @@ class ModelConfig:
     # As the Lead: 1 consult per specialist, 3 in total, concise specialist reports. Faster (useful for
     # slow local models) but may reduce quality. Off by default.
     strict_team: bool = False
+    # Effort this run actually uses when it was changed by a message in the conversation rather than the
+    # top-level setting (see orchestrator._turn_effort). For records only.
+    message_effort: str | None = None
 
     @classmethod
     def from_tool_config(cls, cfg: dict[str, Any]) -> "ModelConfig":
@@ -122,12 +125,17 @@ async def run_agent(
         params["output_config"] = {"effort": model.effort}
     if model.show_thinking:
         params["thinking"] = {"type": "adaptive", "display": "summarized"}
+    betas: list[str] = []
     if model.fallbacks:
-        params["betas"] = ["server-side-fallback-2026-07-01"]
+        betas.append("server-side-fallback-2026-07-01")
         params["fallbacks"] = model.fallbacks
 
     for _ in range(min(max_iterations, MAX_LOOP_ITERATIONS)):
-        async with client().beta.messages.stream(messages=strip_vendor_extra(messages), **params) as stream:
+        api_messages, message_effort = to_claude_messages(strip_vendor_extra(messages), model.model_id)
+        request_betas = betas + ([MESSAGE_EFFORT_BETA] if message_effort else [])
+        if request_betas:
+            params["betas"] = request_betas
+        async with client().beta.messages.stream(messages=api_messages, **params) as stream:
             async for event in stream:
                 if event.type == "content_block_delta":
                     if event.delta.type == "text_delta" and stream_text:
@@ -175,7 +183,7 @@ async def run_agent(
             return {"type": "tool_result", "tool_use_id": block.id, "content": out, "is_error": is_error}
 
         # All results go back in ONE user message (keeps parallel tool use working).
-        tool_results = list(await asyncio.gather(*(run_one(b) for b in tool_uses)))
+        tool_results = await toolbox.run_calls(tool_uses, lambda b: b.name, run_one)
         messages.append({"role": "user", "content": tool_results})
         if on_message:
             on_message("user", tool_results, False, None)
