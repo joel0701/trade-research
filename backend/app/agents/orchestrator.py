@@ -19,7 +19,7 @@ from app.llm.convert import EFFORT_CHANGE, effort_change
 from app.llm.effort import AUTO, auto_effort
 from app.llm.mock_loop import mock_mode
 from app.market_time import market_clock
-from app.llm.providers import model_available, provider_of
+from app.llm.providers import model_available
 from app.models import Attachment, ChatSession, Message, Role, Run, Tool, now
 from app.tools.registry import Toolbox, safe_name
 
@@ -28,6 +28,19 @@ _running: set[asyncio.Task] = set()
 # Sessions with a turn in progress. In-memory, so it assumes one backend process
 # (true locally; revisit before running several instances on AWS).
 ACTIVE_SESSIONS: set[int] = set()
+# The background task running each session's turn, so the user can stop it (stop_turn).
+_TURN_TASKS: dict[int, asyncio.Task] = {}
+STOPPED = "Stopped by you."
+
+
+def stop_turn(session_id: int) -> bool:
+    """Stop the turn running in a session: the Lead and any specialists still working stop where they are.
+    What finished is kept (runs, tool results, the partial answer as a notice). False if nothing is running."""
+    task = _TURN_TASKS.get(session_id)
+    if task is None or task.done():
+        return False
+    task.cancel()
+    return True
 
 
 class TurnInProgress(Exception):
@@ -146,6 +159,17 @@ def _finish_run(run_id: int, result: Any, error: str | None = None) -> None:
         db.commit()
 
 
+def _record_stop(session_id: int, partial: str, model_id: str | None) -> None:
+    """Note in the chat that the user stopped the answer, with what it had written so far."""
+    try:
+        with Session(engine) as db:
+            db.add(Message(session_id=session_id, role="notice", visible=True, content=[{
+                "type": "notice", "kind": "stopped", "partial": partial[:20000], "model": model_id}]))
+            db.commit()
+    except Exception:
+        log.exception("Session %s: couldn't record the stop", session_id)
+
+
 def _record_error(session_id: int, message: str, model_id: str | None) -> None:
     """Keep a failed turn's error in the chat (a notice, never sent to the model), so it's still
     there after leaving the session and coming back."""
@@ -197,6 +221,9 @@ async def consult(specialist: Role, question: str, session_id: int, tools: dict[
         answer = result.text or "(no findings)"
         if result.error:
             answer += f"\n[note: {result.error}]"
+    except asyncio.CancelledError:
+        _finish_run(run_id, result, error=STOPPED)
+        raise
     except Exception as e:
         log.exception("Specialist %s failed", specialist.slug)
         _finish_run(run_id, result, error=str(e))
@@ -398,10 +425,14 @@ async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool],
     scanner's analysis), each with its own model. All in one background task and one stream."""
     queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
 
-    async def emit(event: dict[str, Any]) -> None:
-        await queue.put(event)
+    turn: dict[str, Any] = {"run_id": None, "model": lead_model, "partial": ""}
 
-    turn: dict[str, Any] = {"run_id": None, "model": lead_model}
+    async def emit(event: dict[str, Any]) -> None:
+        if event.get("type") == "text" and event.get("source") == "lead":
+            turn["partial"] += event["text"]  # the answer so far, kept as a notice if the user stops
+        elif event.get("type") == "tool_call" and event.get("source") == "lead":
+            turn["partial"] = ""  # text before a tool call is an interim note, not the answer
+        await queue.put(event)
 
     def on_message(role: str, content: list, visible: bool, usage: dict | None) -> None:
         with Session(engine) as db:
@@ -413,7 +444,7 @@ async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool],
     async def one_turn(text: str, lead: Role, specialists: list[Role], messages: list[dict[str, Any]],
                        model: ModelConfig) -> bool:
         run_id = _start_run(session_id, lead, text, None, model)
-        turn.update(run_id=run_id, model=model)
+        turn.update(run_id=run_id, model=model, partial="")
         result = None
         try:
             async with Toolbox([tools[i] for i in lead.tool_ids if i in tools]) as toolbox:
@@ -476,6 +507,9 @@ async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool],
                 await emit({"type": "error", "message": result.error})
             await emit({"type": "done", "usage": result.usage})
             return not result.error
+        except asyncio.CancelledError:
+            _finish_run(run_id, result, error=STOPPED)
+            raise
         except Exception as e:
             log.exception("Lead turn failed")
             _finish_run(run_id, result, error=str(e))
@@ -495,13 +529,22 @@ async def _run_prepared(session_id: int, user_text: str, tools: dict[int, Tool],
                 ok = await one_turn(stage["text"], s_lead, s_specs, s_messages, s_model)
             if not ok:
                 _clear_stages(session_id)  # don't run later stages on a failed result
+        except asyncio.CancelledError:
+            # Stopped by the user (stop_turn). Unanswered tool calls are dropped from the history next
+            # turn (repair_history); the partial answer is shown in the chat but never sent to the model.
+            log.info("Session %s: stopped by the user", session_id)
+            _clear_stages(session_id)
+            _record_stop(session_id, turn["partial"], turn["model"].model_id)
+            queue.put_nowait({"type": "stopped"})
         finally:
             ACTIVE_SESSIONS.discard(session_id)
-            await queue.put(None)
+            _TURN_TASKS.pop(session_id, None)
+            queue.put_nowait(None)
 
     # Keep a reference so the turn finishes (and is saved) even if the client disconnects.
     task = asyncio.create_task(work())
     _running.add(task)
+    _TURN_TASKS[session_id] = task
     task.add_done_callback(_running.discard)
     yield {"type": "started"}  # the question is saved and titled: the page can list the session now
     while (event := await queue.get()) is not None:

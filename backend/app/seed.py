@@ -381,6 +381,18 @@ OLD_ROLE_PROMPTS = {
 RUN_AFTER_TEAM = {"strategy_optimizer"}
 
 
+def ensure_cache_settings(db: Session) -> None:
+    """Give each built-in Python data source a "cache_seconds" setting (its function's starting value) if it
+    has none, so the cache time is visible and editable in Tools → Data sources. Never overwrites a value."""
+    from app.tools.python_tools import PYTHON_TOOLS
+    for tool in db.exec(select(Tool).where(Tool.kind == "python")).all():
+        spec = PYTHON_TOOLS.get(tool.config.get("function", tool.slug))
+        if spec is not None and "cache_seconds" not in tool.config:
+            tool.config = {**tool.config, "cache_seconds": spec.default_cache_seconds}
+            db.add(tool)
+    db.commit()
+
+
 def ensure_role_prompts(db: Session) -> None:
     """Built-in members still on their first-shipped prompt get the current one (with a method), and once,
     the Strategy Optimizer is set to run after the other specialists."""
@@ -757,6 +769,7 @@ def seed(db: Session) -> None:
         apply_skill_inputs(db)
         apply_skill_input_choices(db)
         ensure_role_prompts(db)
+        ensure_cache_settings(db)
         return
     db.add_all(TOOLS)
     db.commit()
@@ -774,3 +787,4 @@ def seed(db: Session) -> None:
     ensure_tiers(db)
     db.add(DismissedDefault(kind="migration", slug="run_after_team"))  # already set on the new team
     db.commit()
+    ensure_cache_settings(db)

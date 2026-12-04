@@ -216,9 +216,10 @@ def providers() -> list[dict]:
 
 
 @app.get("/api/python-functions")
-def python_functions() -> list[dict[str, str]]:
-    """Built-in functions available for tools of kind 'python'."""
-    return [{"name": k, "description": v.description} for k, v in PYTHON_TOOLS.items()]
+def python_functions() -> list[dict[str, Any]]:
+    """Built-in functions available for tools of kind 'python', with their starting cache time."""
+    return [{"name": k, "description": v.description, "default_cache_seconds": v.default_cache_seconds}
+            for k, v in PYTHON_TOOLS.items()]
 
 
 @app.get("/api/health")

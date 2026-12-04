@@ -9,6 +9,7 @@ export const Sparkles = () => (
   <svg {...base}><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></svg>
 );
 export const Chevron = () => <svg {...base} width={14} height={14}><path d="m6 9 6 6 6-6" /></svg>;
+export const StopSquare = () => <svg {...base} width={14} height={14}><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" /></svg>;
 export const ArrowUp = () => <svg {...base} width={18} height={18} strokeWidth={2.2}><path d="M12 19V5M5 12l7-7 7 7" /></svg>;
 export const Close = () => <svg {...base} width={12} height={12} strokeWidth={2.2}><path d="M18 6 6 18M6 6l12 12" /></svg>;
 export const FileIcon = () => (

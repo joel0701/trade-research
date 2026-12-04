@@ -23,7 +23,7 @@ class PythonTool:
     input_schema: dict[str, Any]
     fn: Callable[..., Awaitable[str]]
     # Seconds a result is reused for the same arguments (see app.tools.cache); 0 = never cached.
-    ttl: float = 0
+    default_cache_seconds: int = 0  # starting value of the source's cache_seconds setting
 
 
 def _ticker_schema(extra: dict | None = None, required: list[str] | None = None) -> dict:
@@ -333,9 +333,10 @@ PYTHON_TOOLS: dict[str, PythonTool] = {
     ),
 }
 
-# How long each tool's results are reused, by how fast its data changes. Not listed (0): never cached,
-# e.g. account data, live scanner rankings and stock lists (which have their own refresh schedule).
-TTL = {
+# Starting values for each data source's "cache_seconds" setting (Tools → Data sources), by how fast its
+# data changes. Written into the source's config at startup when missing; edit them there, not here.
+# Not listed (0): never cached, e.g. account data, live scanner rankings and stock lists.
+DEFAULT_CACHE_SECONDS = {
     "ibkr_quote": 10, "massive_quote": 10,
     "ibkr_bars": 60, "massive_bars": 60, "price_history": 120,
     "ibkr_option_chain": 60, "massive_option_chain": 60, "options_chain": 60,
@@ -343,5 +344,16 @@ TTL = {
     "sec_filings": 900, "insider_trades": 3600, "fundamentals": 3600, "finra_short_volume": 3600,
     "finra_ats_weekly": 6 * 3600, "sec_filing_text": 24 * 3600,
 }
-for _name, _ttl in TTL.items():
-    PYTHON_TOOLS[_name].ttl = _ttl
+for _name, _secs in DEFAULT_CACHE_SECONDS.items():
+    PYTHON_TOOLS[_name].default_cache_seconds = _secs
+
+
+def cache_seconds(config: dict[str, Any]) -> float:
+    """A Python data source's cache time, from its config (missing: the function's default; 0 or empty: off)."""
+    if "cache_seconds" not in config:
+        spec = PYTHON_TOOLS.get(config.get("function", ""))
+        return spec.default_cache_seconds if spec else 0
+    try:
+        return max(0.0, float(config["cache_seconds"] or 0))
+    except (TypeError, ValueError):
+        return 0.0

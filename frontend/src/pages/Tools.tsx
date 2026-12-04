@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import DefaultModels from "../DefaultModels";
 import EffortSelect from "../Effort";
 import { api, Json } from "../api";
 import { Field, JsonField, MasterDetail, Toggle, useCrud } from "../admin";
 import { PRICING, PricingIcon, PricingLegend } from "../Pricing";
 import StockLists from "./StockLists";
-import Trash from "./Trash";
 
-type Tab = "sources" | "connections" | "models" | "lists" | "trash";
+type Tab = "sources" | "connections" | "models" | "lists";
+const TABS: Tab[] = ["sources", "connections", "models", "lists"];
 type Capability = { slug: string; label: string; hint: string };
 type Status = { id: number; available: boolean; reason: string | null; pricing?: string };
 
 const SOURCE_KIND_HELP: Record<string, string> = {
-  python: 'Built-in Python function. Config: {"function": "<name>"}.',
+  python: 'Built-in Python function. Config: {"function": "<name>", "cache_seconds": <seconds results are reused, 0 = off>}.',
   claude_server_tool: 'Anthropic-hosted tool (Claude models only), e.g. {"type": "web_search_20260209", "name": "web_search", "max_uses": 5}.',
   mcp_server: 'Tools from the connection\'s MCP server. Config: {"allowed_tools": [...]} to pick which ones '
     + '(empty = all), {"blocked_tools": [...]} to exclude some. Tools that place, change or cancel orders are always blocked.',
@@ -39,7 +39,7 @@ const EFFORT_PROVIDERS: Record<string, string> = {
 };
 
 function Tabs({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
-  const tabs: [Tab, string][] = [["sources", "Data sources"], ["connections", "Connections"], ["models", "Models"], ["lists", "Stock lists"], ["trash", "Trash"]];
+  const tabs: [Tab, string][] = [["sources", "Data sources"], ["connections", "Connections"], ["models", "Models"], ["lists", "Stock lists"]];
   return (
     <div className="tabs" role="tablist">
       {tabs.map(([t, label]) => (
@@ -143,16 +143,53 @@ function StatusBadge({ s }: { s?: Status }) {
     : <span className="dot off" title={s.reason ?? "Unavailable"} />;
 }
 
+/** "45 s", "5 min", "1 h", "1 day". */
+function duration(secs: number): string {
+  if (!secs) return "off";
+  if (secs < 60) return `${secs} s`;
+  if (secs < 3600) return `${+(secs / 60).toFixed(1)} min`;
+  if (secs < 86400) return `${+(secs / 3600).toFixed(1)} h`;
+  return `${+(secs / 86400).toFixed(1)} ${secs === 86400 ? "day" : "days"}`;
+}
+
+/** A Python data source's cache time (config.cache_seconds): how long its results are reused. */
+function CacheField({ config, functions, onChange }:
+  { config: Json; functions: Json[]; onChange: (config: Json) => void }) {
+  const fn = functions.find((f) => f.name === config.function);
+  const fallback = Number(fn?.default_cache_seconds ?? 0);
+  const value = "cache_seconds" in config ? config.cache_seconds : fallback;
+  const secs = Number(value) || 0;
+  return (
+    <>
+      <label>Cache results for (seconds)<span className="muted small"> · {duration(secs)}</span></label>
+      <input type="number" min={0} step={1} value={value ?? ""} style={{ maxWidth: 160 }}
+             onChange={(e) => onChange({ ...config, cache_seconds: e.target.value === "" ? 0 : Number(e.target.value) })} />
+      <p className="muted small" style={{ marginTop: 2 }}>
+        Identical requests within this time reuse the last result instead of fetching again (for example, two
+        specialists asking for the same chart). 0 turns caching off. Starting value for this function:
+        {" "}{duration(fallback)}.{fallback !== secs && (
+          <> <button type="button" className="link" onClick={() => onChange({ ...config, cache_seconds: fallback })}>Reset</button></>
+        )}
+      </p>
+    </>
+  );
+}
+
 export default function Tools() {
   const [tab, setTab] = useState<Tab>(() => {
-    try { return (localStorage.getItem("toolsTab") as Tab) || "sources"; } catch { return "sources"; }
+    try {
+      const saved = localStorage.getItem("toolsTab") as Tab | null;
+      return saved && TABS.includes(saved) ? saved : "sources";
+    } catch { return "sources"; }
   });
   const changeTab = (t: Tab) => { setTab(t); try { localStorage.setItem("toolsTab", t); } catch { /* ignore */ } };
-  // A link can open a tab directly, e.g. /tools?tab=trash from the header's Trash icon.
+  // A link can open a tab directly, e.g. /tools?tab=models. Trash moved to the profile menu (/trash).
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   useEffect(() => {
-    const t = params.get("tab") as Tab | null;
-    if (t && ["sources", "connections", "models", "lists", "trash"].includes(t)) {
+    const t = params.get("tab") as Tab | "trash" | null;
+    if (t === "trash") { navigate("/trash", { replace: true }); return; }
+    if (t && TABS.includes(t)) {
       changeTab(t);
       setParams({}, { replace: true });
     }
@@ -231,7 +268,6 @@ export default function Tools() {
   }
 
   if (tab === "lists") return <StockLists header={tabs} />;
-  if (tab === "trash") return <Trash header={tabs} />;
 
   if (tab === "models") {
     return (
@@ -334,6 +370,7 @@ export default function Tools() {
           </select>
           <p className="muted small">{SOURCE_KIND_HELP[t.kind]}</p>
           {t.kind === "python" && <p className="muted small">Built-in functions: {functions.map((f) => f.name).join(", ")}</p>}
+          {t.kind === "python" && <CacheField config={t.config ?? {}} functions={functions} onChange={(config) => set({ config })} />}
           <Field label="Description (shown to the model; optional for built-ins)" value={t.description}
                  onChange={(description) => set({ description })} multiline rows={2} />
           <JsonField label="Config" value={t.config} onChange={(config) => set({ config })} />

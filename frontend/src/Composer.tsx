@@ -1,7 +1,7 @@
 /** Chat composer: text box with a toolbar for model choice, attachments and skills. */
 import { useEffect, useRef, useState } from "react";
 import { AttachmentInfo, Json, uploadAttachment } from "./api";
-import { ArrowUp, Check, Chevron, Close, FileIcon, ModelMark, Paperclip, Sparkles } from "./icons";
+import { ArrowUp, Check, Chevron, Close, FileIcon, ModelMark, Paperclip, Sparkles, StopSquare } from "./icons";
 import { byVendor, ModelInfo, VENDOR_COLORS } from "./models";
 import ParamField, { initialValues } from "./ParamField";
 
@@ -89,9 +89,11 @@ function SkillsMenu({ skills, onRun }: { skills: Json[]; onRun: (skill: Json, pa
 
 export default function Composer({ placeholder, busy, models, modelId, defaultModelId, onModelChange,
                                    ensureSession, onSend, skills, onRunSkill, restore, suggestion, onOpenModels,
-                                   draft, onDraft }: {
+                                   draft, onDraft, onStop, stopping }: {
   placeholder: string;
   busy: boolean;
+  onStop?: () => void;   // stop the question being researched (shown in place of Send while busy)
+  stopping?: boolean;    // a stop was asked for and is taking effect
   models: ModelTool[];
   modelId: number | null;          // the session's choice (null = Lead Analyst's default)
   defaultModelId: number | null;   // the Lead role's model
@@ -190,6 +192,7 @@ export default function Composer({ placeholder, busy, models, modelId, defaultMo
                   onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
                   onKeyDown={(e) => {
                     if (e.key === "Tab" && !e.shiftKey && ghost) { e.preventDefault(); setText(ghost); return; }
+                    if (e.key === "Escape" && busy && onStop && !stopping) { e.preventDefault(); onStop(); return; }
                     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
                   }} />
         {ghost && (
@@ -245,8 +248,13 @@ export default function Composer({ placeholder, busy, models, modelId, defaultMo
                onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
         <SkillsMenu skills={skills} onRun={onRunSkill} />
         <span className="spacer" />
-        <button type="button" className="send-btn" disabled={!canSend} onClick={submit}
-                aria-label="Send" title={uploading ? "Waiting for uploads…" : "Send (Enter)"}><ArrowUp /></button>
+        {busy && onStop ? (
+          <button type="button" className="send-btn stop-btn" disabled={stopping} onClick={onStop}
+                  aria-label="Stop" title={stopping ? "Stopping…" : "Stop researching (Esc)"}><StopSquare /></button>
+        ) : (
+          <button type="button" className="send-btn" disabled={!canSend} onClick={submit}
+                  aria-label="Send" title={uploading ? "Waiting for uploads…" : "Send (Enter)"}><ArrowUp /></button>
+        )}
       </div>
     </div>
   );

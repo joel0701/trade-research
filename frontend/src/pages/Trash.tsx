@@ -1,4 +1,4 @@
-/** Tools → Trash: Research sessions deleted from the session list. Review them, restore them, or
+/** Profile menu → Trash: Research sessions deleted from the session list. Review them, restore them, or
  * delete them for good (one at a time or in bulk, by search and age), and see how much of the
  * database they use. */
 import { useEffect, useMemo, useState } from "react";
@@ -24,7 +24,7 @@ export function bytes(n: number | null | undefined): string {
 const daysAgo = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
 const ago = (iso: string) => { const d = daysAgo(iso); return d <= 0 ? "today" : d === 1 ? "1 day ago" : `${d} days ago`; };
 
-export default function Trash({ header }: { header: React.ReactNode }) {
+export default function Trash({ header }: { header?: React.ReactNode }) {
   const confirm = useConfirm();
   const navigate = useNavigate();
   const { fmt } = useSettings();

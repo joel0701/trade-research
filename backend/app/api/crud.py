@@ -20,6 +20,14 @@ def check_effort(body: dict[str, Any], kind: str | None = None, allow_auto: bool
             body["config"] = {**cfg, "effort": normalize(cfg["effort"])}
     except InvalidEffort as e:
         raise HTTPException(422, str(e)) from e
+    if isinstance(cfg, dict) and cfg.get("cache_seconds") not in (None, ""):
+        try:
+            secs = float(cfg["cache_seconds"])
+        except (TypeError, ValueError):
+            secs = -1
+        if secs < 0:
+            raise HTTPException(422, "Cache time must be a number of seconds, 0 or more (0: don't cache).")
+        body["config"] = {**body["config"], "cache_seconds": int(secs) if secs == int(secs) else secs}
 
 
 def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:

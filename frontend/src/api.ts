@@ -61,6 +61,7 @@ export type StreamEvent =
   | { type: "done"; usage: Json }
   | { type: "stage"; label: string }  // a queued stage starts
   | { type: "waiting"; source: string; seconds: number; message: string }  // rate-limited: retrying soon
+  | { type: "stopped" }  // the user stopped the question
   | { type: "started" };  // the question is saved: the session can be listed
 
 /** POST a message and read the Server-Sent Events stream. */

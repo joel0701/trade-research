@@ -694,3 +694,18 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
 .usage-model:hover .usage-tip, .usage-model:focus .usage-tip { display: block; }
 .usage-tip table { width: 100%; border-collapse: collapse; margin: 6px 0 2px; }
 .usage-tip td { padding: 3px 6px 3px 0; border: 0; white-space: nowrap; }
+
+/* A specialist's report on its own page (opened from the trace). */
+.report-page { max-width: 860px; }
+.report-actions a.button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--panel); color: var(--text); text-decoration: none; }
+.trace-report-link { font-size: 12px; margin: 0 0 6px 22px; display: inline-block; }
+@media print {
+  .appbar, .report-actions { display: none !important; }
+  .report-page { max-width: none; padding: 0; }
+}
+
+/* Stop button: takes the send button's place while a question is being researched. */
+.send-btn.stop-btn { background: var(--text); color: var(--bg); }
+.send-btn.stop-btn:disabled { opacity: .5; }
+.stopped-notice { opacity: .85; }

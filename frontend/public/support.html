@@ -187,6 +187,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <li><b>Skills</b> button: run a skill from inside a session.</li>
     <li><b>Timeline</b> (left edge of the chat): a marker per turn; hover to preview, click to jump.</li>
     <li>A running question keeps running if you switch sessions or pages; the session shows it is working.</li>
+    <li><b>Stop</b>: while a question runs, the send button becomes a square stop button (or press <kbd>Esc</kbd> in the box). The Lead and any specialists still working stop. What finished stays: specialist reports and tool results in the trace, and the answer written so far in the chat, marked as stopped (it isn't sent to the model on later questions). Queued stages of a skill don't run. Ask again to continue.</li>
   </ul>
   <h3>Follow-up questions</h3>
   <p>The Lead keeps the whole session in context, including the specialists' earlier reports. A follow-up builds on what is already
@@ -223,6 +224,8 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
   <p><b>Show trace</b> (top right of a session) lists every run: the Lead's turn and each specialist it consulted, with model, effort (when one was set, e.g. <code>opus-5-5 (high)</code>), time, tokens and estimated cost.</p>
   <ul>
     <li>Expand a run to see what it was asked, the tools it called (with inputs and a preview of results) and its output.</li>
+    <li>Under each specialist, <b>📄 <i>name</i> report</b> opens its full report in a new tab, with the question it was asked, the model and the time. Copy it, download it as a Markdown file, or print it.</li>
+    <li>A run you stopped shows <i>stopped</i>.</li>
     <li>Each tool call shows its result size in tokens and how much compaction saved (e.g. <code>≈775 tok · −68%</code>). Large results (≈4,000 tokens or more) are amber. Claude's own web search and fetch results are marked <i>(Anthropic)</i>.</li>
     <li>Costs are estimates from the prices set on each model (Tools → Models). Local models cost $0.</li>
   </ul>
@@ -451,7 +454,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 
 <section id="trash">
   <h2>Trash</h2>
-  <p>Profile menu → <b>Tools → Trash</b>, or the trash icon in the header (next to Support; hover it to see how many sessions are in it). Sessions you delete in Research come here instead of being removed.</p>
+  <p>Profile menu → <b>Trash</b> (above Usage), or the trash icon in the header (next to Support; hover it to see how many sessions are in it). Sessions you delete in Research come here instead of being removed.</p>
   <ul>
     <li><b>Review:</b> click a session to read its conversation. <b>Restore and open</b> puts it back in Research.</li>
     <li><b>Find:</b> search titles and conversation text, and filter by age: deleted, or last active, more than N days ago.</li>
@@ -556,7 +559,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <li><b>Compaction (lossless):</b> JSON lists of similar objects become tables (<code>columns</code> + <code>rows</code>, field names once); empty fields dropped; floats rounded to 4 decimals (4 significant digits below 1); no whitespace. Applied only when smaller.</li>
     <li><b>Paging instead of cutting:</b> results over 16,000 characters (~4,000 tokens) are sent as a first page ending at a line break, with a note on what's left. The agent reads on, or searches the whole result for a keyword, with the <code>read_more</code> tool.</li>
     <li><b>SEC filings:</b> start with a list of the filing's sections; jump with <code>find</code>, continue with <code>offset</code>.</li>
-    <li><b>Short cache:</b> each data tool's results are reused for a time that fits how fast its data changes: 10 seconds for quotes, 1-2 minutes for bars and option chains, 5 minutes for the technical snapshot and news, an hour for fundamentals, insider trades and short volume, a day for a filing's text. Identical requests made at the same time share one fetch. Account data and scanners are never cached; errors aren't kept.</li>
+    <li><b>Short cache:</b> each data tool's results are reused for a time that fits how fast its data changes: 10 seconds for quotes, 1-2 minutes for bars and option chains, 5 minutes for the technical snapshot and news, an hour for fundamentals, insider trades and short volume, a day for a filing's text. Identical requests made at the same time share one fetch. Account data and scanners are never cached; errors aren't kept. Change a source's time in Tools → Data sources → <b>Cache results for</b> (seconds; 0 turns caching off). The starting values are filled in when the app starts and are never overwritten.</li>
     <li><b>Measured:</b> the trace shows each result's size and the saving. Claude's web search/fetch results are measured but processed by Anthropic, so they can't be paged.</li>
   </ul>
   <p>Full details: <code>docs/tool-results.md</code> in the project.</p>

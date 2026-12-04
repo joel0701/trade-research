@@ -36,6 +36,13 @@ React UI (Vite)  ──/api──►  FastAPI
 - **Data tool results are cached briefly** (`backend/app/tools/cache.py`): seconds for quotes, minutes for
   bars and option chains, an hour or more for fundamentals and filings. Specialists asking for the same data
   in one question, or a follow-up asking again, share one fetch. Account data and scanners aren't cached.
+  Each built-in source's time is its `cache_seconds` setting (Tools → Data sources → *Cache results for*;
+  0 turns it off), filled in at startup with a starting value and never overwritten after that.
+- **Stop** (the square button that replaces Send while a question runs, or Esc in the box) stops the Lead
+  and any specialists still working. Finished specialist reports and tool results stay in the trace, the
+  partial answer stays in the chat (never sent to the model), and queued stages are dropped.
+- **Specialist reports**: each specialist in the trace has a link that opens its full report on its own page
+  (copy, download as Markdown, print).
 - **Sessions keep the full API history**, including hidden tool calls and thinking blocks, so a
   conversation can be continued exactly. The UI shows only the visible text.
 - **Runs** record every Lead and specialist call (input, output, tool calls, token usage):
@@ -120,7 +127,7 @@ Use a scanner to find candidates, and a skill to reason about them.
 | **Tools** | Models (model id, effort, max tokens, refusal fallbacks), built-in Python functions, Claude web search/fetch, MCP servers |
 | **Team** (Profile menu) | The Lead Analyst and the specialists: each one's model, system prompt, data sources, iteration limit; which one is the Lead |
 | **Tools → Stock lists** | Named ticker lists: S&P 500 (SPY), Nasdaq-100 (QQQ), Dow 30 (DIA), Dow Jones U.S. Dividend 100 (SCHD) built in, or your own. Main source: the ETF's official holdings file (CSV, Excel or HTML); backup: a Wikipedia table. **Find source** finds and verifies both from the ETF symbol (cheapest Claude model with web search for the ETF file; free Wikipedia search for the backup). Refresh schedule per list (daily/weekly/monthly/manual); refreshed only when used and due, with no AI cost. The Lead's stock list tool lets questions and skills use them |
-| **Tools → Trash** | Sessions deleted in Research go here (also the trash icon in the header). Review a session's conversation, restore it, or delete it permanently; search titles and text, filter by days since deleted or last active, and bulk restore or delete. Shows about how much of the database Trash uses, and a **Compact database** button when deleted data leaves unused space in the file |
+| **Trash** (profile menu) | Sessions deleted in Research go here (also the trash icon in the header). Review a session's conversation, restore it, or delete it permanently; search titles and text, filter by days since deleted or last active, and bulk restore or delete. Shows about how much of the database Trash uses, and a **Compact database** button when deleted data leaves unused space in the file |
 | **Header memory chip** | RAM the app uses right now (backend, helpers it started, the frontend dev server), refreshed every 10 seconds; click for the breakdown, including this browser tab's JavaScript memory in Chrome/Edge |
 | **Usage** (profile menu) | Every Research session (prompt, skill or scanner): created, last response, estimated cost and model ("Multiple" with a per-model cost tooltip). Filter, sort and export CSV. Rows are kept when a session goes to Trash or is deleted permanently |
 | **Skills** | Prompt templates with parameters, e.g. `{ticker}` (a parameter with `"options": [...]` is a dropdown when you run it, with an optional `"help"` line); optional data sources; the model the skill runs with. **Overview** tab: inputs, model and a **Summary** of the approach (data, method, criteria, weighting) and the output, drafted by Save as skill or generated on request (optionally from a Research conversation); **Config** tab: the settings |

@@ -2,10 +2,10 @@
 
 Several specialists often fetch the same data for the same question (the Technical Analyst and
 the Strategy Optimizer both pull a technical snapshot; the Sector Mapper and the Finance Analyst
-both read fundamentals), and follow-up questions fetch it again. Each tool has a time limit
-(PythonTool.ttl) sized to how fast its data changes: seconds for quotes, minutes for bars and
-chains, an hour or more for fundamentals and filings. Tools with no limit (account data, live
-scanners) are never cached.
+both read fundamentals), and follow-up questions fetch it again. Each data source has a time limit,
+its "cache_seconds" setting (Tools → Data sources → Cache results for), sized to how fast its data
+changes: seconds for quotes, minutes for bars and chains, an hour or more for fundamentals and
+filings. Sources set to 0 (account data, live scanners) are never cached.
 
 Identical calls that arrive while one is still fetching share that one fetch. Only successful
 results are kept: a tool that raises is tried again next time.

@@ -94,6 +94,7 @@ export default function Research() {
   const sessionModel = sessionId == null ? pendingModel : view.model;       // what the picker shows
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState("");
+  const [stopping, setStopping] = useState<number | null>(null);  // the session a stop was asked for
   const viewing = useRef<number | null>(sessionId);
   viewing.current = sessionId;
   const [focusRunId, setFocusRunId] = useState<number | null>(null);
@@ -312,6 +313,15 @@ export default function Research() {
     }
   }
 
+  /** Stop the question this session is researching. What finished is kept; the stream (or the poll
+   *  above, if another page started the turn) reports the end and reloads the session. */
+  async function stop(sid: number | null) {
+    if (sid == null) return;
+    setStopping(sid);
+    try { await api.post(`/sessions/${sid}/stop`); } catch (e: any) { setError(e.message); setStopping(null); }
+  }
+  useEffect(() => { if (!busy && stopping === sessionId) setStopping(null); }, [busy, sessionId, stopping]);
+
   function onDeleted(sid: number) {
     try { if (localStorage.getItem("lastSession") === String(sid)) localStorage.removeItem("lastSession"); } catch { /* ignore */ }
     if (sid === sessionId) navigate("/research");
@@ -396,6 +406,8 @@ export default function Research() {
         onModelChange={changeModel}
         ensureSession={ensureSession}
         onSend={(text, atts) => send(text, viewing.current, atts)}
+        onStop={() => stop(viewing.current)}
+        stopping={stopping != null && stopping === sessionId}
         skills={skills}
         onRunSkill={runSkill}
         restore={restore && restore.sid === sessionId ? restore : undefined}
@@ -442,6 +454,12 @@ export default function Research() {
               <div key={m.id ?? `notice-${i}`} className="error-notice" role="alert">
                 <strong>This question failed{m.notice.model ? ` (${m.notice.model})` : ""}.</strong> {m.notice.message}
                 <div className="muted small">Ask again, or pick another model in the model picker.</div>
+              </div>
+            ) : m.notice?.kind === "stopped" ? (
+              <div key={m.id ?? `notice-${i}`} className="msg assistant stopped-notice">
+                {m.notice.partial ? <Markdown text={m.notice.partial} /> : null}
+                <div className="muted small">■ You stopped this answer{m.notice.partial ? " here" : ""}. The team's work so far
+                  is in the trace; ask again to continue.</div>
               </div>
             ) : <SourcesNotice key={m.id ?? `notice-${i}`} notice={m.notice ?? {}} />
           ) : (
@@ -538,7 +556,7 @@ export default function Research() {
       {showTrace && sessionId != null && (
         <>
           <ResizeHandle side="right" panel={right} label="Resize trace panel" />
-          <Trace runs={runs} roleNames={roleNames} focusRunId={focusRunId} onClose={() => toggleTrace(false)}
+          <Trace runs={runs} sessionId={sessionId} roleNames={roleNames} focusRunId={focusRunId} onClose={() => toggleTrace(false)}
                  width={right.width} />
         </>
       )}

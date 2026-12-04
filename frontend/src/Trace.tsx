@@ -49,6 +49,7 @@ function Stats({ r }: { r: Run }) {
 }
 
 function Status({ r }: { r: Run }) {
+  if (r.status === "error" && r.error === "Stopped by you.") return <span className="status stopped">stopped</span>;
   const label = { running: "running…", ok: "ok", error: "error" }[r.status];
   return <span className={`status ${r.status}`}>{label}</span>;
 }
@@ -103,8 +104,9 @@ function RunBody({ r }: { r: Run }) {
   );
 }
 
-export default function Trace({ runs, roleNames, focusRunId, onClose, width }:
-  { runs: Run[]; roleNames: Record<string, string>; focusRunId: number | null; onClose: () => void; width?: number }) {
+export default function Trace({ runs, roleNames, focusRunId, onClose, width, sessionId }:
+  { runs: Run[]; roleNames: Record<string, string>; focusRunId: number | null; onClose: () => void; width?: number;
+    sessionId: number | null }) {
   const focused = useRef<HTMLDetailsElement>(null);
   useEffect(() => { focused.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [focusRunId]);
 
@@ -134,13 +136,21 @@ export default function Trace({ runs, roleNames, focusRunId, onClose, width }:
           </summary>
           <RunBody r={t} />
           {children(t.id).map((c) => (
-            <details key={c.id} className="trace-child">
+            <div key={c.id} className="trace-child-wrap">
+            <details className="trace-child">
               <summary>
                 <span>↳ {name(c.role_slug)} <Status r={c} /></span>
                 <Stats r={c} />
               </summary>
               <RunBody r={c} />
             </details>
+            {sessionId != null && c.status !== "running" && (
+              <a className="trace-report-link" href={`/research/${sessionId}/report/${c.id}`} target="_blank" rel="noreferrer"
+                 title={`Open the ${name(c.role_slug)}'s full report in a new tab (copy, download or print it there)`}>
+                📄 {name(c.role_slug)} report{c.output ? ` (${k(c.output.length)} chars)` : ""}
+              </a>
+            )}
+            </div>
           ))}
         </details>
       ))}

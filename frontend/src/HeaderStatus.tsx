@@ -64,8 +64,8 @@ export default function HeaderStatus() {
           )}
         </span>
       )}
-      <button className={`header-chip trash-link${location.pathname === "/tools" && location.search.includes("trash") ? " active" : ""}`}
-              onClick={() => navigate("/tools?tab=trash")}
+      <button className={`header-chip trash-link${location.pathname === "/trash" ? " active" : ""}`}
+              onClick={() => navigate("/trash")}
               title={n ? `Trash: ${n} deleted ${n === 1 ? "session" : "sessions"}` : "Trash is empty"} aria-label="Open Trash">
         <TrashIcon />
       </button>

@@ -96,10 +96,12 @@ When a result is still long after compaction:
 ### 6. A short cache for repeated calls (built)
 
 Specialists often ask for the same data in one question (the Technical Analyst and the Strategy Optimizer
-both pull a technical snapshot), and follow-ups ask again. Each Python data tool has a time limit
-(`PythonTool.ttl` in `python_tools.py`) that fits how fast its data changes: 10 s for quotes, 60-120 s for
+both pull a technical snapshot), and follow-ups ask again. Each Python data source has a time limit, its
+`cache_seconds` setting (Tools → Data sources → *Cache results for*; 0 turns it off). Startup fills in a
+starting value (`DEFAULT_CACHE_SECONDS` in `python_tools.py`) where the setting is missing and never
+overwrites one; the starting values fit how fast each source's data changes: 10 s for quotes, 60-120 s for
 bars and option chains, 5 min for the technical snapshot and news, 1 h for fundamentals, insider trades and
-short volume, 6 h for weekly ATS data and 24 h for a filing's text. Tools with no limit (account data,
+short volume, 6 h for weekly ATS data and 24 h for a filing's text. Sources at 0 (account data,
 scanners) are always called. Identical calls made at the same time share one fetch; errors are not kept;
 the cache holds at most 500 results. This saves time and data-vendor requests; the result still counts as
 input to the agent that reads it.
@@ -155,7 +157,7 @@ shown in amber. Claude's server-side web search and fetch results are measured t
 | Size recording | `backend/app/agents/loop.py`, `backend/app/llm/openai_loop.py`, `backend/app/llm/mock_loop.py` |
 | SEC filing sections and offset | `backend/app/tools/sec_edgar.py` (`sec_filing_text`, `filing_sections`) |
 | DuckDuckGo result trimming | `backend/app/tools/python_tools.py` (`ddg_search`) |
-| Short cache for repeated calls | `backend/app/tools/cache.py`; time limits at the end of `python_tools.py` |
+| Short cache for repeated calls | `backend/app/tools/cache.py`; each source's `cache_seconds` (starting values: `DEFAULT_CACHE_SECONDS` in `python_tools.py`) |
 | Team limits and strict team mode | `backend/app/agents/orchestrator.py` (`consult_limits`) |
 | Trace display of sizes | `frontend/src/Trace.tsx` |
 | Tests | `backend/tests/test_compact.py`, `test_ddg.py`, `test_run_models.py` |

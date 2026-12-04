@@ -4,17 +4,17 @@ import logging
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from sqlmodel import Session, delete, select
 
-from app.agents.orchestrator import ACTIVE_SESSIONS, run_turn
+from app.agents.orchestrator import ACTIVE_SESSIONS, run_turn, stop_turn
 from app.db import get_session
 from app.attachments import UnsupportedFile, copy_attachment, delete_files, save_upload
 from app.llm.providers import model_available, provider_of
 from app.preflight import unavailable_report
 from app.skill_draft import DraftError, draft_skill
-from app.models import Attachment, ChatSession, Message, Run, Tool, now
+from app.models import Attachment, ChatSession, Message, Role, Run, Tool, now
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/sessions", tags=["sessions"])
@@ -352,6 +352,14 @@ class EstimateRequest(BaseModel):
     questions: list[str]
 
 
+@router.post("/{session_id}/stop")
+def stop(session_id: int, db: Session = Depends(get_session)) -> dict[str, bool]:
+    """Stop the question this session is working on (and any queued stages). What finished is kept."""
+    if db.get(ChatSession, session_id) is None:
+        raise HTTPException(404)
+    return {"stopped": stop_turn(session_id)}
+
+
 @router.post("/{session_id}/estimate")
 def estimate_questions(session_id: int, body: EstimateRequest, db: Session = Depends(get_session)) -> dict[str, Any]:
     """Rough token and cost estimate for each follow-up question (no model is called)."""
@@ -368,6 +376,44 @@ def runs(session_id: int, db: Session = Depends(get_session)) -> list[dict[str, 
     """Trace of every Lead and specialist run in this session."""
     rows = db.exec(select(Run).where(Run.session_id == session_id).order_by(Run.id)).all()
     return [r.model_dump(mode="json") for r in rows]
+
+
+def _run_or_404(db: Session, session_id: int, run_id: int) -> Run:
+    run = db.get(Run, run_id)
+    if run is None or run.session_id != session_id:
+        raise HTTPException(404)
+    return run
+
+
+def _report_markdown(run: Run, role_name: str, title: str) -> str:
+    when = (run.finished_at or run.started_at).strftime("%Y-%m-%d %H:%M UTC")
+    head = f"# {role_name} report\n\n*Session: {title or 'Untitled'} · {when} · {run.model or 'unknown model'}*\n\n"
+    body = f"## Question\n\n{run.input}\n\n## Report\n\n{run.output or '(no report)'}\n"
+    if run.error:
+        body += f"\n> {run.error}\n"
+    return head + body
+
+
+@router.get("/{session_id}/runs/{run_id}")
+def run_report(session_id: int, run_id: int, db: Session = Depends(get_session)) -> dict[str, Any]:
+    """One run (a specialist's report or a Lead turn) with its member's name and the session title."""
+    run = _run_or_404(db, session_id, run_id)
+    role = db.exec(select(Role).where(Role.slug == run.role_slug)).first()
+    chat = db.get(ChatSession, session_id)
+    return {**run.model_dump(mode="json"), "role_name": role.name if role else run.role_slug,
+            "session_title": chat.title if chat else ""}
+
+
+@router.get("/{session_id}/runs/{run_id}/report.md")
+def run_report_markdown(session_id: int, run_id: int, db: Session = Depends(get_session)) -> Response:
+    """The report as a Markdown file, to save or share."""
+    run = _run_or_404(db, session_id, run_id)
+    role = db.exec(select(Role).where(Role.slug == run.role_slug)).first()
+    chat = db.get(ChatSession, session_id)
+    name = role.name if role else run.role_slug
+    filename = f"{name.lower().replace(' ', '-')}-report-{run.id}.md"
+    return Response(_report_markdown(run, name, chat.title if chat else ""), media_type="text/markdown",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @router.post("/{session_id}/messages")

@@ -16,7 +16,7 @@ from sqlmodel import Session, select
 
 from app.models import Connection, Tool
 from app.tools.cache import cached
-from app.tools.python_tools import PYTHON_TOOLS
+from app.tools.python_tools import PYTHON_TOOLS, cache_seconds
 
 log = logging.getLogger(__name__)
 
@@ -194,7 +194,9 @@ class Toolbox:
         fn_name = tool.config.get("function", tool.slug)
         spec = PYTHON_TOOLS[fn_name]
 
-        async def run(args: dict[str, Any], _fn=spec.fn, _ttl=spec.ttl) -> str:
+        config = {"function": fn_name, **tool.config}
+
+        async def run(args: dict[str, Any], _fn=spec.fn, _ttl=cache_seconds(config)) -> str:
             return await cached(fn_name, _fn, args, _ttl)  # recent identical calls are reused (app.tools.cache)
 
         description = tool.description or spec.description
