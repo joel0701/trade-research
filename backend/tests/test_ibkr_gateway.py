@@ -244,3 +244,29 @@ def test_scanner_run_overrides_apply_to_this_run_only(monkeypatch):
                               "- Rules: **close > sma_200 AND rsi_14 < 40**\n- Sorted by: **rsi_14**")
         assert res.startswith("Found 2 matches out of 2 tickers:")
         assert c.post(f"/api/screeners/{rules['id']}/run", json={"universe": []}).status_code == 422
+
+
+async def test_option_chain_computes_greeks_ibkr_left_out(monkeypatch):
+    """Delayed snapshots often come back without IBKR's model Greeks: they're computed from the price."""
+    ib = use_fake(monkeypatch)
+    real = ib.reqTickersAsync
+
+    async def some_without_greeks(*cs):
+        out = await real(*cs)
+        for t in out:
+            if getattr(t.contract, "secType", "") == "OPT" and t.contract.strike != 50:
+                t.modelGreeks = None
+                if t.contract.strike == 45:  # no usable price at all
+                    t.bid = t.ask = t.last = NAN
+                if t.contract.strike == 55 and t.contract.right == "P":  # in the money: worth more than 2.60
+                    t.bid, t.ask = 2.9, 3.1
+        return out
+    ib.reqTickersAsync = some_without_greeks
+    ch = json.loads(await gw.ibkr_option_chain("EQT", strikes_around_spot=2))
+    by = {(c["strike"], c["right"]): c for c in ch["contracts"]}
+    assert by[(50, "C")]["greeks_source"] == "ibkr" and by[(50, "C")]["iv"] == 0.42
+    c55 = by[(55, "C")]
+    assert c55["greeks_source"] == "computed" and 0 < c55["delta"] < 0.5 and c55["iv"] > 0 and c55["theta"] < 0
+    assert by[(55, "P")]["delta"] < -0.5
+    assert by[(45, "C")]["greeks_source"] is None and by[(45, "C")]["delta"] is None
+    assert ch["option_data"] == "delayed (15-20 min)" and "computed here" in ch["note"] and "OPRA" in ch["note"]

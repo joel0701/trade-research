@@ -449,6 +449,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <li><b>Option chain:</b> one expiry per call, strikes near the money (8 each side by default, up to 20), bid/ask/last/volume, model IV and greeks, next 12 expirations. No open interest.</li>
     <li><b>Daily logins:</b> turn on <i>Auto restart</i> (Configure → Settings → Lock and Exit) and keep the computer awake.</li>
   </ul>
+  <p><b>Option Greeks:</b> IBKR's model Greeks often don't arrive in a snapshot without a live US options (OPRA) subscription, e.g. on a paper account with delayed data. For those contracts the app computes IV and Greeks from the mid price (or last trade) with Black-Scholes, and the answer says which contracts were computed. Set <code>OPTIONS_RISK_FREE_RATE</code> in <code>.env</code> to change the rate used (default 0.04). With delayed quotes they're approximate.</p>
 </section>
 
 <section id="unavailable">

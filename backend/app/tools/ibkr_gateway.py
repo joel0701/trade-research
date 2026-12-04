@@ -13,7 +13,7 @@ import json
 import math
 import os
 import socket
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 TIMEOUT = 20  # seconds for any single request to IB Gateway
@@ -122,6 +122,36 @@ async def ibkr_bars(ticker: str, duration: str = "6 M", bar_size: str = "1 day",
     return await _run(go)
 
 
+def _years_to(exp: str) -> float:
+    """Years until an expiry (YYYYMMDD), counting to 4 pm New York time on that day."""
+    from zoneinfo import ZoneInfo
+
+    ny = ZoneInfo("America/New_York")
+    close = datetime(int(exp[:4]), int(exp[4:6]), int(exp[6:8]), 16, tzinfo=ny)
+    return max((close - datetime.now(ny)).total_seconds() / (365 * 86400), 1 / (365 * 24))
+
+
+def _risk_free_rate() -> float:
+    try:
+        return float(os.getenv("OPTIONS_RISK_FREE_RATE", "0.04"))
+    except ValueError:
+        return 0.04
+
+
+def _fill_greeks(row: dict[str, Any], spot: float | None, years: float, rate: float) -> None:
+    """IV and Greeks from the contract's price when IBKR sent none: mid of a sane bid/ask, else last."""
+    from app.tools.black_scholes import greeks, implied_vol
+
+    bid, ask, last = row["bid"], row["ask"], row["last"]
+    premium = (bid + ask) / 2 if bid and ask and 0 < bid <= ask else (last if last and last > 0 else None)
+    iv = implied_vol(premium, spot, row["strike"], years, rate, row["right"]) if premium and spot else None
+    if iv is None:
+        row.update(iv=None, delta=None, gamma=None, theta=None, vega=None, greeks_source=None)
+        return
+    g = greeks(spot, row["strike"], years, iv, rate, row["right"])
+    row.update(iv=round(iv, 4), **{k: round(v, 4) for k, v in g.items()}, greeks_source="computed")
+
+
 async def ibkr_option_chain(underlying: str, expiration: str = "", right: str = "", strikes_around_spot: int = 8) -> str:
     """One expiry: bid/ask, last, volume and model IV/Greeks for strikes near the money."""
     from ib_async import Option
@@ -146,18 +176,39 @@ async def ibkr_option_chain(underlying: str, expiration: str = "", right: str = 
                 for k in sorted(strikes) for r in rights]
         qualified = [o for o in await ib.qualifyContractsAsync(*opts) if o is not None and getattr(o, "conId", 0)]
         rows = []
+        modes = set()
+        years = _years_to(exp)
+        rate = _risk_free_rate()
         for i in range(0, len(qualified), 50):  # snapshot in batches
             for t in await asyncio.wait_for(ib.reqTickersAsync(*qualified[i:i + 50]), TIMEOUT):
+                modes.add(getattr(t, "marketDataType", None))
                 g = t.modelGreeks
-                rows.append({"strike": t.contract.strike, "right": t.contract.right, "bid": _num(t.bid), "ask": _num(t.ask),
-                             "last": _num(t.last), "volume": _num(t.volume),
-                             "iv": _num(g.impliedVol) if g else None, "delta": _num(g.delta) if g else None,
-                             "gamma": _num(g.gamma) if g else None, "theta": _num(g.theta) if g else None,
-                             "vega": _num(g.vega) if g else None})
+                row = {"strike": t.contract.strike, "right": t.contract.right, "bid": _num(t.bid), "ask": _num(t.ask),
+                       "last": _num(t.last), "volume": _num(t.volume),
+                       "iv": _num(g.impliedVol) if g else None, "delta": _num(g.delta) if g else None,
+                       "gamma": _num(g.gamma) if g else None, "theta": _num(g.theta) if g else None,
+                       "vega": _num(g.vega) if g else None, "greeks_source": "ibkr"}
+                if row["iv"] is None or row["delta"] is None:
+                    _fill_greeks(row, spot, years, rate)
+                rows.append(row)
         rows.sort(key=lambda r: (r["strike"], r["right"]))
+        mode = {1: "live", 2: "frozen", 3: "delayed (15-20 min)", 4: "delayed, frozen"}
+        data = ", ".join(sorted(mode.get(m, "unknown") for m in modes if m)) or "unknown"
+        computed = sum(r["greeks_source"] == "computed" for r in rows)
+        missing = sum(r["greeks_source"] is None for r in rows)
+        note = "Greeks are IBKR model values (theta per day, vega per 1 vol point). Open interest isn't included in snapshots."
+        if computed:
+            note += (f" IBKR sent no Greeks for {computed} contract(s); their IV and Greeks were computed here from the mid "
+                     f"price (or last trade) with Black-Scholes, at a {rate:.1%} risk-free rate and no dividends"
+                     + (", from delayed quotes" if "delayed" in data else "") + ". They're estimates: treat them as approximate.")
+        if missing:
+            note += f" {missing} contract(s) had no usable price, so no Greeks."
+        if "live" not in data:
+            note += (" Option quotes aren't live: real-time US option data needs an OPRA subscription on the IBKR account"
+                     " (a paper account uses its live account's subscriptions when sharing is turned on).")
         return {"underlying": stk.symbol, "spot": spot, "expiration": f"{exp[:4]}-{exp[4:6]}-{exp[6:]}",
                 "other_expirations": [f"{e[:4]}-{e[4:6]}-{e[6:]}" for e in exps[:12]], "multiplier": chain.multiplier,
-                "contracts": rows, "note": "Greeks are IBKR model values. Open interest isn't included in snapshots."}
+                "option_data": data, "contracts": rows, "note": note}
     return await _run(go)
 
 
