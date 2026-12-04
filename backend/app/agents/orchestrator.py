@@ -17,6 +17,7 @@ from app.attachments import expand_refs
 from app.llm.claude_features import default_effort, supports_message_effort
 from app.llm.convert import EFFORT_CHANGE, effort_change
 from app.llm.effort import AUTO, auto_effort
+from app.llm.choices import final_level
 from app.llm.mock_loop import mock_mode
 from app.market_time import market_clock
 from app.llm.providers import model_available
@@ -167,6 +168,8 @@ def _finish_run(run_id: int, result: Any, error: str | None = None) -> None:
         run.usage = result.usage if result else {}
         run.error = error or (result.error if result else None)
         run.status = "error" if run.error else "ok"
+        if result is not None and getattr(result, "raised_effort", None):
+            run.effort = f"{run.effort or 'default'} → {result.raised_effort}"  # planning → final analysis
         run.finished_at = now()
         db.add(run)
         db.commit()
@@ -414,6 +417,15 @@ def _prepare_turn(session_id: int, user_text: str, attachment_ids: list[int] | N
             # The top level stays at the model's own default level, so the cached conversation stays valid
             # from turn to turn; the chosen level is a message in the conversation (see _turn_effort).
             lead_model, effort_msg = _turn_effort(history, _config_for(choice, level), _config_for(choice, None).effort)
+            # The final analysis: raised once specialists have reported (Team → Lead → Final analysis effort).
+            if lead.final_effort and choice is not None:
+                from dataclasses import replace
+
+                from app.llm.tiers import resolve
+                planning = lead_model.message_effort or lead_model.effort or None
+                raise_to = final_level(resolve(choice.config), planning, lead.final_effort)
+                if raise_to:
+                    lead_model = replace(lead_model, final_effort=raise_to)
         added: list[dict[str, Any]] = []
         if effort_msg:  # before the question: it applies from this turn on
             content = [{"type": EFFORT_CHANGE, "effort": effort_msg}]

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, Json } from "../api";
 import { Field, MasterDetail, Toggle, useCrud } from "../admin";
 import SourcePicker from "../SourcePicker";
-import ModelChoiceSelect from "../ModelChoice";
+import ModelChoiceSelect, { FinalEffortSelect, realModel } from "../ModelChoice";
 
 /** The team: the Lead Analyst and the specialists it consults (stored as "roles" in the database). */
 export default function Team() {
@@ -23,7 +23,11 @@ export default function Team() {
           <Field label="Description (tells the Lead when to consult this specialist)" value={r.description}
                  onChange={(description) => set({ description })} multiline rows={2} />
           <ModelChoiceSelect models={models} value={{ id: r.model_tool_id ?? null, effort: r.effort ?? null }}
-                             onChange={(c) => set({ model_tool_id: c.id, effort: c.effort })} allowAuto={!!r.is_lead}
+                             onChange={(c) => {
+                               // A final level the new model doesn't take is dropped (it would be refused on save).
+                               const keep = r.final_effort && (realModel(models, c.id)?.efforts_supported ?? []).includes(r.final_effort);
+                               set({ model_tool_id: c.id, effort: c.effort, final_effort: keep ? r.final_effort : null });
+                             }} allowAuto={!!r.is_lead}
                              label="Model and effort" />
           {models.find((m) => m.id === r.model_tool_id && !m.available) && (
             <p className="error small">This model isn't available (no API key in .env, or its local server isn't running),
@@ -34,6 +38,10 @@ export default function Team() {
             slower and costs more. A default uses the model and effort set in Settings → Default models.
             {r.is_lead ? " Auto picks Low, Medium or High for each question from how much it asks; the trace shows the level used. A skill can set its own model for its run." : ""}
           </p>
+          {r.is_lead && (
+            <FinalEffortSelect models={models} choice={{ id: r.model_tool_id ?? null, effort: r.effort ?? null }}
+                               value={r.final_effort ?? null} onChange={(final_effort) => set({ final_effort })} />
+          )}
           <Field label="System prompt" value={r.system_prompt} onChange={(system_prompt) => set({ system_prompt })} multiline rows={8} />
           <label>Data sources it can use</label>
           <SourcePicker value={r.tool_ids} onChange={(tool_ids) => set({ tool_ids })}

@@ -134,3 +134,65 @@ export default function ModelChoiceSelect({ models, value, onChange, allowAuto =
     </>
   );
 }
+
+/** The real model a choice runs on (a default's target), from /api/models. */
+export function realModel(models: Json[], id: number | null): Json | undefined {
+  const m = models.find((x) => x.id === id);
+  return m?.tier ? models.find((x) => x.id === m.target_id) : m;
+}
+
+/** The level a choice plans at (null: Auto, or no effort setting). */
+export function planningLevel(models: Json[], c: Choice): string | null {
+  const m = models.find((x) => x.id === c.id);
+  if (!m || c.effort === "auto") return null;
+  if (m.tier) return m.effort ?? null;
+  return normalize(models, c).effort;
+}
+
+const ORDER = ["low", "medium", "high", "xhigh", "max"];
+export const above = (level: string, base: string | null) => !base || ORDER.indexOf(level) > ORDER.indexOf(base);
+
+/** The Lead's final analysis: the level it's raised to once specialists have reported, on the same model.
+ *  Offers the model's levels above the planning level, and warns where the raise loses the cache. */
+export function FinalEffortSelect({ models, choice, value, onChange }: {
+  models: Json[]; choice: Choice; value: string | null; onChange: (v: string | null) => void;
+}) {
+  const target = realModel(models, choice.id);
+  if (!target) return null;
+  const supported: string[] = target.efforts_supported ?? [];
+  const planning = planningLevel(models, choice);
+  const offered: string[] = (target.efforts?.length ? target.efforts : supported).filter((lv: string) => above(lv, planning));
+  const levels = value && !offered.includes(value) ? [...offered, value] : offered;
+  const name = String(target.name ?? "This model").replace(/^Claude /, "");
+  return (
+    <>
+      <label>Final analysis effort <span className="muted small">· once the specialists have reported</span></label>
+      {!supported.length ? (
+        <p className="muted small" style={{ marginTop: 2 }}>{name} takes no effort setting, so the whole answer runs at
+          one level.</p>
+      ) : (
+        <>
+          <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
+            <option value="">Same as planning (no raise)</option>
+            {levels.map((lv) => (
+              <option key={lv} value={lv}>{name} · {LEVELS[lv]}{offered.includes(lv) ? ""
+                : !supported.includes(lv) ? " (this model doesn't take it)" : !above(lv, planning) ? " (not above planning: no raise)"
+                : " (not offered)"}</option>
+            ))}
+          </select>
+          <p className="muted small" style={{ marginTop: 2 }}>
+            Plans and consults at the level above{planning ? ` (${LEVELS[planning]})` : choice.effort === "auto" ? " (Auto)" : ""},
+            then writes the final analysis at this level, on the same model. With no specialists consulted, the answer
+            stays at the planning level.
+          </p>
+          {value && !target.message_effort && (
+            <p className="warn-note" style={{ marginLeft: 0 }}>
+              ⚠ {name} can't change effort by a message, so raising it changes the request's effort setting: the final
+              analysis re-reads the conversation without the cache and costs more. Current Claude models keep the cache.
+            </p>
+          )}
+        </>
+      )}
+    </>
+  );
+}

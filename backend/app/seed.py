@@ -548,7 +548,7 @@ def ensure_tiers(db: Session) -> None:
 # Each built-in team member's model + effort (its "Model" in Team), and each default's effort.
 # Specialists on a default follow it (model and effort); the others pick a model at their own effort.
 ROLE_CHOICES = {
-    "lead": ("default_high", None),               # Opus 5.5 · High: plans, weighs findings, writes the answer
+    "lead": ("default_high", None),               # then Opus 5.5 · Medium, final analysis High (ensure_lead_final_effort)
     "strategy_optimizer": ("default_high", None),  # Opus 5.5 · High: trade structures need careful reasoning
     "finance_analyst": ("default_mid", None),      # Sonnet 5.5 · Medium: statements and valuation
     "technical_analyst": ("default_mid", None),    # Sonnet 5.5 · Medium: indicators and levels
@@ -613,6 +613,22 @@ def ensure_model_choices(db: Session) -> None:
             sk.effort = None
             db.add(sk)
     db.add(DismissedDefault(kind="migration", slug="model_effort_choices"))
+    db.commit()
+
+
+def ensure_lead_final_effort(db: Session) -> None:
+    """Once: the built-in Lead plans at Medium and raises its final analysis to High (same model, Opus),
+    if it's still on its first choice (Default high-level at the default's own effort)."""
+    if "lead_final_effort" in dismissed(db, "migration"):
+        return
+    models = {t.slug: t for t in db.exec(select(Tool).where(Tool.kind == "model")).all()}
+    lead = db.exec(select(Role).where(Role.slug == "lead")).first()
+    first = models.get("default_high")
+    if (lead is not None and first is not None and "opus" in models and lead.model_tool_id == first.id
+            and lead.effort is None and lead.final_effort is None):
+        lead.model_tool_id, lead.effort, lead.final_effort = models["opus"].id, "medium", "high"
+        db.add(lead)
+    db.add(DismissedDefault(kind="migration", slug="lead_final_effort"))
     db.commit()
 
 
@@ -842,6 +858,7 @@ def seed(db: Session) -> None:
         ensure_role_prompts(db)
         ensure_cache_settings(db)
         ensure_model_choices(db)
+        ensure_lead_final_effort(db)
         return
     db.add_all(TOOLS)
     db.commit()
@@ -861,3 +878,4 @@ def seed(db: Session) -> None:
     db.commit()
     ensure_cache_settings(db)
     ensure_model_choices(db)
+    ensure_lead_final_effort(db)

@@ -219,7 +219,7 @@ def test_lead_consults_each_specialist_at_most_twice_per_question(monkeypatch):
     class PerTickerLead(FakeClient):
         def respond(self, kw):
             is_lead = "Your team" in kw["system"]
-            last = kw["messages"][-1]["content"]
+            last = [m for m in kw["messages"] if m["role"] != "system"][-1]["content"]
             got_results = isinstance(last, list) and any(b.get("type") == "tool_result" for b in last)
             if is_lead and not got_results:
                 return msg([{"type": "tool_use", "id": f"tu_{t}", "name": "consult_news_analyst",

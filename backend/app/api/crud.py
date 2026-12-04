@@ -58,6 +58,26 @@ def check_choice(db: Session, tool_id: int | None, effort: str | None, allow_aut
         raise HTTPException(422, why)
 
 
+def check_final_effort(db: Session, tool_id: int | None, final: str | None) -> str | None:
+    """The Lead's final-analysis level: a level its model takes (normalized), or None."""
+    from app.llm.choices import check_final
+    from app.llm.effort import InvalidEffort, normalize
+    from app.llm.tiers import resolve
+    from app.models import Tool
+
+    try:
+        final = normalize(final, allow_auto=True)
+    except InvalidEffort as e:
+        raise HTTPException(422, str(e)) from e
+    t = db.get(Tool, tool_id) if tool_id else None
+    if final and t is None:
+        raise HTTPException(422, "Pick a model to raise the final analysis's effort.")
+    why = check_final(resolve(t.config), final) if t is not None else None
+    if why:
+        raise HTTPException(422, why)
+    return final
+
+
 # Model field of each table whose rows pick a model + effort.
 CHOICE_FIELDS = {"role": "model_tool_id", "skill": "lead_model_tool_id"}
 
@@ -83,6 +103,8 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
         check_effort(body, allow_auto=allow_auto)
         if model.__tablename__ in CHOICE_FIELDS:
             check_choice(db, body.get(CHOICE_FIELDS[model.__tablename__]), body.get("effort"), allow_auto)
+        if model.__tablename__ == "role" and body.get("final_effort") is not None:
+            body["final_effort"] = check_final_effort(db, body.get("model_tool_id"), body["final_effort"])
         item = model.model_validate(body)
         db.add(item)
         db.commit()
@@ -101,6 +123,8 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
         field = CHOICE_FIELDS.get(model.__tablename__)
         if field and (field in body or "effort" in body):
             check_choice(db, getattr(merged, field), merged.effort, allow_auto)
+        if model.__tablename__ == "role" and ("final_effort" in body or "model_tool_id" in body) and merged.final_effort:
+            merged.final_effort = check_final_effort(db, merged.model_tool_id, merged.final_effort)
         for k, v in merged.model_dump().items():
             setattr(item, k, v)
         db.add(item)

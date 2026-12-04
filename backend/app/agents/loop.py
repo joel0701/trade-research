@@ -54,6 +54,10 @@ class ModelConfig:
     # Effort this run actually uses when it was changed by a message in the conversation rather than the
     # top-level setting (see orchestrator._turn_effort). For records only.
     message_effort: str | None = None
+    # The Lead's final analysis: raised to this level once specialists have reported (None: no raise).
+    # On Claude models with per-message effort it's a message in the conversation (the cache stays valid);
+    # elsewhere the top-level setting changes for the rest of the turn.
+    final_effort: str | None = None
 
     @classmethod
     def from_tool_config(cls, cfg: dict[str, Any]) -> "ModelConfig":
@@ -80,6 +84,12 @@ class LoopResult:
     usage: dict[str, int] = field(default_factory=dict)
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
+    raised_effort: str | None = None  # the level the final analysis was raised to, if it was
+
+
+def consulted(tool_names: list[str]) -> bool:
+    """Specialists reported in this step: time to raise the effort for the final analysis."""
+    return any(n.startswith("consult_") for n in tool_names)
 
 
 def _add_usage(total: dict[str, int], usage: Any) -> None:
@@ -187,6 +197,17 @@ async def run_agent(
         messages.append({"role": "user", "content": tool_results})
         if on_message:
             on_message("user", tool_results, False, None)
+        if model.final_effort and not result.raised_effort and consulted([b.name for b in tool_uses]):
+            result.raised_effort = model.final_effort
+            if model.message_effort:  # a message in the conversation: the cached prefix stays valid
+                from app.llm.convert import EFFORT_CHANGE
+
+                change = [{"type": EFFORT_CHANGE, "effort": model.final_effort}]
+                messages.append({"role": "system", "content": change})
+                if on_message:
+                    on_message("system", change, False, None)
+            else:  # the top-level setting: the rest of this turn is re-read without the cache
+                params["output_config"] = {"effort": model.final_effort}
     else:
         result.error = "Stopped: reached the iteration limit."
 

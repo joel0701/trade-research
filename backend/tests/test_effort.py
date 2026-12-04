@@ -60,16 +60,60 @@ def test_normalize():
     assert pick(None, "", "medium", "high") == "medium" and pick(None) is None
 
 
-def test_model_effort_is_used_when_nothing_overrides_it(monkeypatch, fake_snapshot):
+def test_lead_plans_at_medium_and_raises_the_final_analysis(monkeypatch, fake_snapshot):
+    """The built-in Lead: Opus · Medium to plan and consult, High once the specialists have reported."""
     fake = FakeClient()
     monkeypatch.setattr(loop, "client", lambda: fake)
     with TestClient(app) as c:
         sid = c.post("/api/sessions", json={}).json()["id"]
         send(c, sid, "How does NVDA look?")
-        assert set(lead_efforts(fake)) == {"high"}            # Lead on Opus: the model's "high"
+        assert lead_efforts(fake) == ["medium", "high"]       # plan + consult, then the final analysis
         assert set(specialist_efforts(fake)) == {"medium"}    # Technical Analyst on Sonnet: "medium"
         runs = {r["role_slug"]: r for r in c.get(f"/api/sessions/{sid}/runs").json()}
-        assert runs["lead"]["effort"] == "high" and runs["technical_analyst"]["effort"] == "medium"
+        assert runs["lead"]["effort"] == "medium → high" and runs["technical_analyst"]["effort"] == "medium"
+        # Same model, and the raise is a message added at the end: the cached conversation stays valid.
+        first, final = [k for k in fake.calls if "Your team" in k["system"]]
+        assert first["model"] == final["model"] and first["output_config"] == final["output_config"]
+        assert final["messages"][:len(first["messages"])] == first["messages"]
+        # The next question goes back to Medium (and up again for its final analysis).
+        n = len(lead_efforts(fake))
+        send(c, sid, "And the risks?")
+        assert lead_efforts(fake)[n:] == ["medium", "high"]
+
+
+def test_final_analysis_is_not_raised_without_specialists_or_below_the_plan(monkeypatch, fake_snapshot):
+    from tests.test_orchestrator import msg
+
+    class Direct(FakeClient):  # the Lead answers without consulting anyone
+        def respond(self, kw):
+            return msg([{"type": "text", "text": "NVDA is fine."}], "end_turn")
+
+    fake = Direct()
+    monkeypatch.setattr(loop, "client", lambda: fake)
+    with TestClient(app) as c:
+        sid = c.post("/api/sessions", json={}).json()["id"]
+        send(c, sid, "Quick one: what's NVDA's ticker?")
+        assert lead_efforts(fake) == ["medium"]
+        runs = {r["role_slug"]: r for r in c.get(f"/api/sessions/{sid}/runs").json()}
+        assert runs["lead"]["effort"] == "medium"
+    from app.llm.choices import final_level
+    opus = {"provider": "anthropic", "model_id": "claude-opus-5-5"}
+    assert final_level(opus, "medium", "high") == "high"
+    assert final_level(opus, "max", "high") is None              # already above: no raise
+    assert final_level({"provider": "anthropic", "model_id": "claude-haiku-4-5"}, "medium", "high") is None
+
+
+def test_final_effort_is_checked_against_the_model():
+    with TestClient(app) as c:
+        models = {m["slug"]: m for m in c.get("/api/models").json()}
+        lead = role(c, "lead")
+        assert lead["final_effort"] == "high"
+        assert models["opus"]["message_effort"] is True and models["gpt"]["message_effort"] is False
+        r = c.put(f"/api/team/{lead['id']}", json={"model_tool_id": models["gpt"]["id"], "effort": "low",
+                                                   "final_effort": "max"})
+        assert r.status_code == 422 and "low, medium, high" in r.json()["detail"]
+        assert c.put(f"/api/team/{lead['id']}", json={"final_effort": "auto"}).status_code == 422
+        assert c.put(f"/api/team/{lead['id']}", json={"final_effort": "High"}).json()["final_effort"] == "high"
 
 
 def test_team_member_picks_model_and_effort(monkeypatch, fake_snapshot):
@@ -79,7 +123,8 @@ def test_team_member_picks_model_and_effort(monkeypatch, fake_snapshot):
     with TestClient(app) as c:
         models = {m["slug"]: m for m in c.get("/api/models").json()}
         lead, tech = role(c, "lead"), role(c, "technical_analyst")
-        r = c.put(f"/api/team/{lead['id']}", json={"model_tool_id": models["opus"]["id"], "effort": "Medium"})
+        r = c.put(f"/api/team/{lead['id']}", json={"model_tool_id": models["opus"]["id"], "effort": "Medium",
+                                                   "final_effort": None})
         assert r.status_code == 200 and r.json()["effort"] == "medium"
         c.put(f"/api/team/{tech['id']}", json={"model_tool_id": models["sonnet"]["id"], "effort": "low"})
         try:
@@ -88,7 +133,8 @@ def test_team_member_picks_model_and_effort(monkeypatch, fake_snapshot):
             assert set(lead_efforts(fake)) == {"medium"}
             assert set(specialist_efforts(fake)) == {"low"}
         finally:
-            c.put(f"/api/team/{lead['id']}", json={"model_tool_id": lead["model_tool_id"], "effort": lead["effort"]})
+            c.put(f"/api/team/{lead['id']}", json={"model_tool_id": lead["model_tool_id"], "effort": lead["effort"],
+                                                   "final_effort": lead["final_effort"]})
             c.put(f"/api/team/{tech['id']}", json={"model_tool_id": tech["model_tool_id"], "effort": tech["effort"]})
 
 
@@ -129,10 +175,10 @@ def test_skill_effort_for_its_run_only(monkeypatch, fake_snapshot):
             r = c.post(f"/api/skills/{skill['id']}/run", json={"params": {"ticker": "AAPL"}}).json()
             send(c, r["session_id"], r["prompt"])
             n = len(lead_efforts(fake))
-            assert set(lead_efforts(fake)) == {"max"}
+            assert set(lead_efforts(fake)) == {"max"}  # already above the Lead's final level: no raise
             assert set(specialist_efforts(fake)) == {"medium"}  # specialists keep their own choice
             send(c, r["session_id"], "And the risks?")
-            assert set(lead_efforts(fake)[n:]) == {"high"}  # the Lead: Default high-level (Opus · High)
+            assert lead_efforts(fake)[n:] == ["medium", "high"]  # the Lead: Opus · Medium, final analysis High
         finally:
             c.put(f"/api/skills/{skill['id']}", json={"lead_model_tool_id": skill["lead_model_tool_id"],
                                                        "effort": skill["effort"]})
@@ -146,7 +192,7 @@ def test_research_picker_sets_model_and_effort(monkeypatch, fake_snapshot):
         sid = c.post("/api/sessions", json={"lead_model_tool_id": models["sonnet"]["id"], "lead_effort": "low"}).json()["id"]
         send(c, sid, "How does NVDA look?")
         lead = [k for k in fake.calls if "Your team" in k["system"]]
-        assert {k["model"] for k in lead} == {"claude-sonnet-5-5"} and set(lead_efforts(fake)) == {"low"}
+        assert {k["model"] for k in lead} == {"claude-sonnet-5-5"} and lead_efforts(fake) == ["low", "high"]
         r = c.patch(f"/api/sessions/{sid}", json={"lead_model_tool_id": models["sonnet"]["id"], "lead_effort": "auto"})
         assert r.status_code == 200 and r.json()["lead_effort"] == "auto"
         # An effort the model doesn't take is refused (GPT takes low/medium/high).
@@ -237,6 +283,7 @@ def test_built_in_team_choices():
     with TestClient(app) as c:
         m = {x["id"]: x["slug"] for x in c.get("/api/models").json()}
         team = {r["slug"]: (m[r["model_tool_id"]], r["effort"]) for r in c.get("/api/team").json()}
-        assert team["lead"] == ("default_high", None) and team["sector_mapper"] == ("default_low", None)
+        assert team["lead"] == ("opus", "medium") and team["sector_mapper"] == ("default_low", None)
+        assert next(r for r in c.get("/api/team").json() if r["slug"] == "lead")["final_effort"] == "high"
         assert team["research_agent"] == ("sonnet", "high") and team["news_analyst"] == ("sonnet", "low")
         assert team["finance_analyst"] == ("default_mid", None)

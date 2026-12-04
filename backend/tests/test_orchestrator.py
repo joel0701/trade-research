@@ -58,7 +58,7 @@ class FakeClient:
 
     def respond(self, kw):
         is_lead = "Your team" in kw["system"]
-        last = kw["messages"][-1]["content"]
+        last = [m for m in kw["messages"] if m["role"] != "system"][-1]["content"]
         got_results = isinstance(last, list) and any(b.get("type") == "tool_result" for b in last)
         if is_lead and not got_results:
             return msg([{"type": "text", "text": "Checking the chart."},
@@ -113,10 +113,12 @@ def test_full_turn(monkeypatch):
     # Full history (incl. hidden tool plumbing) is persisted for continuation.
     with Session(engine) as db:
         rows = db.exec(select(Message).where(Message.session_id == sid).order_by(Message.id)).all()
-        # The question, its system note (date and time), then the Lead's tool use, results and answer.
-        assert [m.role for m in rows] == ["user", "system", "assistant", "user", "assistant"]
-        assert rows[1].visible is False and "Current date and time:" in rows[1].content[0]["text"]
-        assert rows[3].visible is False
+        # The planning level (Medium), the question, its system note (date and time), the Lead's tool use and
+        # the results, the raise to High for the final analysis, then the answer.
+        assert [m.role for m in rows] == ["system", "user", "system", "assistant", "user", "system", "assistant"]
+        assert rows[0].content == [{"type": "effort_change", "effort": "medium"}]
+        assert rows[2].visible is False and "Current date and time:" in rows[2].content[0]["text"]
+        assert rows[4].visible is False and rows[5].content == [{"type": "effort_change", "effort": "high"}]
         assert db.exec(select(Run).where(Run.session_id == sid)).all()
 
 

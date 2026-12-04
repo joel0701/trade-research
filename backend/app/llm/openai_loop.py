@@ -181,6 +181,11 @@ async def run_agent_openai(*, provider: Provider, model: "ModelConfig", system: 
         for r in tool_results:
             chat.append({"role": "tool", "tool_call_id": r["tool_use_id"],
                          "content": ("ERROR: " if r["is_error"] else "") + r["content"]})
+        from app.agents.loop import consulted
+        if model.final_effort and not result.raised_effort and consulted([t["name"] for t in tool_uses]):
+            result.raised_effort = model.final_effort  # the rest of this turn at the final level (uncached)
+            if provider.reasoning_effort and "reasoning_effort" not in model.params:
+                params["reasoning_effort"] = OPENAI_EFFORT.get(model.final_effort, "high")
     else:
         result.error = "Stopped: reached the iteration limit."
     return result

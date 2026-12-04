@@ -89,3 +89,28 @@ def check(cfg: dict[str, Any], level: str | None, is_default: bool, allow_auto: 
         return ("This model takes no effort setting." if not supported
                 else f"This model takes {', '.join(supported)}, not {level}.")
     return None
+
+
+def final_level(cfg: dict[str, Any], planning: str | None, final: str | None) -> str | None:
+    """The level the Lead's final analysis is raised to: the final setting fitted to the model, if it's
+    above the planning level (with Auto, the level Auto picked). None: no raise."""
+    target = fit(cfg, final)
+    if not target:
+        return None
+    base = planning if planning in EFFORTS else None
+    return target if base is None or EFFORTS.index(target) > EFFORTS.index(base) else None
+
+
+def check_final(cfg: dict[str, Any], final: str | None) -> str | None:
+    """Why a final-analysis level is invalid for this model, or None."""
+    if final is None:
+        return None
+    if final == AUTO:
+        return "The final analysis takes a level, not Auto."
+    if final not in EFFORTS:
+        return f"Effort must be one of {', '.join(EFFORTS)}, not {final!r}."
+    supported = supported_efforts(cfg)
+    if final not in supported:
+        return ("This model takes no effort setting, so the final analysis can't be raised." if not supported
+                else f"This model takes {', '.join(supported)}, not {final}.")
+    return None

@@ -22,7 +22,10 @@ def test_defaults_listed_first_and_existing_choices_moved_to_them():
         assert models[0]["provider_name"] == "Defaults (set in Settings)" and models[0]["available"]
         ids = {m["slug"]: m["id"] for m in models}
         team = {r["slug"]: r for r in c.get("/api/team").json()}
-        assert team["lead"]["model_tool_id"] == ids["default_high"]          # was Opus
+        assert team["strategy_optimizer"]["model_tool_id"] == ids["default_high"]  # was Opus
+        # The Lead: Opus at Medium, raising its final analysis to High (same model, so the cache holds).
+        assert (team["lead"]["model_tool_id"], team["lead"]["effort"], team["lead"]["final_effort"]) \
+            == (ids["opus"], "medium", "high")
         assert team["finance_analyst"]["model_tool_id"] == ids["default_mid"]  # was Sonnet
         assert team["sector_mapper"]["model_tool_id"] == ids["default_low"]    # was Haiku
 
@@ -33,7 +36,10 @@ def test_changing_a_default_in_settings_reroutes_everything(monkeypatch):
     try:
         with TestClient(app) as c:
             ids = {m["slug"]: m for m in c.get("/api/models").json()}
-            # High-level now points at Fable: the Lead (on the high default) uses it, with no other change.
+            # High-level now points at Fable: a Lead on the high default uses it, with no other change.
+            lead = next(r for r in c.get("/api/team").json() if r["is_lead"])
+            c.put(f"/api/team/{lead['id']}", json={"model_tool_id": ids["default_high"]["id"], "effort": None,
+                                                   "final_effort": None})
             c.put("/api/profile", json={"model_high_id": ids["fable"]["id"]})
             assert next(m for m in c.get("/api/models").json() if m["slug"] == "default_high")["name"] \
                 == "Default: high-level (Claude Fable 5.2)"
@@ -55,6 +61,9 @@ def test_changing_a_default_in_settings_reroutes_everything(monkeypatch):
     finally:
         with TestClient(app) as c:
             c.put("/api/profile", json={"model_low_id": None, "model_mid_id": None, "model_high_id": None})
+            lead = next(r for r in c.get("/api/team").json() if r["is_lead"])
+            opus = next(m for m in c.get("/api/models").json() if m["slug"] == "opus")
+            c.put(f"/api/team/{lead['id']}", json={"model_tool_id": opus["id"], "effort": "medium", "final_effort": "high"})
         tiers.set_targets(None, None, None)
 
 

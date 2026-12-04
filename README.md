@@ -166,7 +166,16 @@ models take fewer); a model with no effort setting is a single choice. Each defa
 its model at its own effort, set in Settings. The trace shows the effort each run used. See
 `backend/app/llm/choices.py`.
 
-Out of the box: Lead Analyst and Strategy Optimizer on Default high-level (Opus 5.5 · High); Finance and
+**The Lead's final analysis** (Team → Lead Analyst → Final analysis effort) can run at a higher level than
+its planning: it plans and consults the specialists at its own level, and once their reports are back the rest
+of the turn runs at the final level, on the same model. With no specialists consulted, the answer stays at the
+planning level, and the next question starts at the planning level again. On current Claude models the raise is
+a message in the conversation, so the cache is kept; on other models (OpenAI, Gemini, older Claude) it changes
+the request's effort setting, so the final step re-reads the conversation uncached (Team shows a warning). The
+trace shows both levels, e.g. `(medium → high)`.
+
+Out of the box: Lead Analyst on Opus 5.5 · Medium with its final analysis at High; Strategy Optimizer on
+Default high-level (Opus 5.5 · High); Finance and
 Technical Analysts on Default mid-level (Sonnet 5.5 · Medium); Research Agent on Sonnet 5.5 · High; News Analyst
 on Sonnet 5.5 · Low; Sector Mapper on Default low-level (Haiku 5.5 · Low).
 

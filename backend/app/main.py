@@ -17,6 +17,7 @@ from app.models import Connection, Role, Screener, Skill, StockList, Tool
 from app.tools.registry import availability
 from app.seed import seed
 from app.llm.providers import PROVIDERS, local_model_states, provider_of
+from app.llm.claude_features import supports_message_effort
 from app.llm.choices import default_level, offered_efforts, supported_efforts
 from app.llm.tiers import is_tier, resolve, target_tool
 from app.tools.python_tools import PYTHON_TOOLS
@@ -175,7 +176,10 @@ def models() -> list[dict]:
                         # one choice: its model at its own effort, so it offers none).
                         "efforts_supported": supported_efforts(resolve(t.config)),
                         "efforts": [] if is_tier(t.config) else offered_efforts(t.config),
-                        "default_effort": default_level(resolve(t.config))}
+                        "default_effort": default_level(resolve(t.config)),
+                        # Effort can change mid-conversation by a message (cache kept): current Claude models.
+                        "message_effort": p.api == "anthropic"
+                                          and supports_message_effort(resolve(t.config).get("model_id", ""))}
                 if is_tier(t.config):  # a default: named and grouped as such, pointing at a real model
                     target = target_tool(t.config.get("tier", "mid"))
                     info.update(provider_name="Defaults (set in Settings)", tier=t.config.get("tier"),

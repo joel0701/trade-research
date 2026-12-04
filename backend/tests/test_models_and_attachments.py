@@ -77,9 +77,10 @@ def test_attachments_reach_claude_and_show_in_chat(monkeypatch):
 
         ask(c, sid, {"text": "Summarise these", "attachment_ids": [notes["id"], chart["id"]]})
         first_lead = next(k for k in fake.calls if "Your team" in k["system"])
-        types = [b["type"] for b in first_lead["messages"][0]["content"]]
+        question = next(m for m in first_lead["messages"] if m["role"] == "user")
+        types = [b["type"] for b in question["content"]]
         assert types == ["document", "image", "text"]  # files before the question
-        doc = first_lead["messages"][0]["content"][0]
+        doc = question["content"][0]
         assert doc["title"] == "notes.md" and "Revenue up 12%" in doc["source"]["data"]
 
         chat = c.get(f"/api/sessions/{sid}").json()
@@ -92,7 +93,7 @@ def test_attachments_reach_claude_and_show_in_chat(monkeypatch):
         fake.calls.clear()
         ask(c, sid, {"text": "And the margin?"})
         lead = next(k for k in fake.calls if "Your team" in k["system"])
-        assert lead["messages"][0]["content"][0]["type"] == "document"
+        assert next(m for m in lead["messages"] if m["role"] == "user")["content"][0]["type"] == "document"
 
         # File-only message gets a default prompt.
         other = c.post(f"/api/sessions/{sid}/attachments", files={"file": ("q4.csv", b"a,b\n1,2", "text/csv")}).json()

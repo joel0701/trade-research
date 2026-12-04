@@ -101,6 +101,9 @@ class Role(SQLModel, table=True):
     # Effort for this member's runs (low, medium, high, xhigh, max; the Lead also "auto": chosen per
     # question); None = the model's setting.
     effort: str | None = None
+    # Lead Analyst only: the level the final analysis is raised to once specialists have reported (None:
+    # the whole turn at the planning level). Same model, so the cache is kept where the model allows.
+    final_effort: str | None = None
     # Runs after the other specialists the Lead consults in the same step, and gets their findings (e.g.
     # the Strategy Optimizer builds trades on the analysts' view instead of working in parallel).
     run_after_team: bool = False

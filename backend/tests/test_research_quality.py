@@ -143,7 +143,7 @@ def test_lead_system_prompt_is_the_same_every_turn(monkeypatch, fake_snapshot):
     notes = [m for m in last if m["role"] == "system" and m["content"]]
     assert len(notes) == 2 and all("Current date and time:" in json.dumps(m["content"]) for m in notes)
     # Each note follows its question (and the earlier one is still there, word for word: the cache holds).
-    first_note = next(m for m in leads[0]["messages"] if m["role"] == "system")
+    first_note = next(m for m in leads[0]["messages"] if m["role"] == "system" and m["content"])
     assert notes[0] == first_note
     for i, m in enumerate(last):
         if m["role"] == "system" and m["content"]:
@@ -197,7 +197,8 @@ def test_auto_lead_effort_changes_per_question(monkeypatch, fake_snapshot):
     monkeypatch.setattr(loop, "client", lambda: fake)
     with TestClient(app) as c:
         lead = role(c, "lead")
-        assert c.put(f"/api/team/{lead['id']}", json={"effort": "auto"}).json()["effort"] == "auto"
+        r = c.put(f"/api/team/{lead['id']}", json={"effort": "auto", "final_effort": None}).json()
+        assert r["effort"] == "auto"
         try:
             sid = c.post("/api/sessions", json={}).json()["id"]
             send(c, sid, "Compare NVDA, AMD, AVGO and TSM and recommend an options strategy for the best one")
@@ -205,7 +206,7 @@ def test_auto_lead_effort_changes_per_question(monkeypatch, fake_snapshot):
             runs = [r for r in c.get(f"/api/sessions/{sid}/runs").json() if r["role_slug"] == "lead"]
             assert [r["effort"] for r in runs] == ["high", "low"]
         finally:
-            c.put(f"/api/team/{lead['id']}", json={"effort": None})
+            c.put(f"/api/team/{lead['id']}", json={"effort": lead["effort"], "final_effort": lead["final_effort"]})
     leads = [k for k in fake.calls if "Your team" in k["system"]]
     # The top level stays at the model's own level; each change is a message kept in the conversation.
     assert {k["output_config"]["effort"] for k in leads} == {"high"}
@@ -224,7 +225,7 @@ class TeamClient(FakeClient):
 
     def respond(self, kw):
         is_lead = "Your team" in kw["system"]
-        last = kw["messages"][-1]["content"]
+        last = [m for m in kw["messages"] if m["role"] != "system"][-1]["content"]
         got_results = isinstance(last, list) and any(b.get("type") == "tool_result" for b in last)
         if is_lead and not got_results:
             return msg([{"type": "tool_use", "id": "tu_s", "name": "consult_strategy_optimizer",
@@ -251,7 +252,8 @@ def test_strategy_optimizer_builds_on_the_team(monkeypatch):
     lead = next(k for k in fake.calls if "Your team" in k["system"])
     assert "after the other specialists" in lead["system"]
     # The Lead's tool results keep the order it asked in.
-    results = next(k for k in fake.calls if "Your team" in k["system"] and k is not lead)["messages"][-1]["content"]
+    results = next(k for k in fake.calls if "Your team" in k["system"] and k is not lead)["messages"]
+    results = [m for m in results if m["role"] != "system"][-1]["content"]
     assert [b["tool_use_id"] for b in results if b.get("type") == "tool_result"] == ["tu_s", "tu_t"]
 
 
