@@ -64,7 +64,7 @@ export default function SkillDraftDialog({ sessionId, models, onClose, onSaved }
             <Field label="Description" value={draft.description} onChange={(description) => set({ description })} />
             <Field label="Prompt template" value={draft.prompt_template}
                    onChange={(prompt_template) => set({ prompt_template })} multiline rows={7} />
-            <JsonField label='Fields: [{"name", "label", "default"}]' value={draft.params}
+            <JsonField label='Fields: [{"name", "label", "default"}], optional "options": [...] and "help"' value={draft.params}
                        onChange={(params) => set({ params })} rows={5} />
             <label>Data sources this skill uses</label>
             <p className="muted small">Pre-selected from the sources this conversation used. Their notes are added to the

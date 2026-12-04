@@ -1,11 +1,11 @@
-> **Option Strategy Selector** evaluates a stock's option chain and recommends a **defined-risk** options trade that fits your view, timeframe, risk tolerance and **dollar budget**. It returns the **3 best trades, each a different strategy**, sized to your budget, with pros and cons, and a clear pick.
+> **Option Strategy Selector** evaluates a stock's option chain and recommends a **defined-risk** options trade that fits your view, timeframe, risk tolerance and **dollar budget**. It returns the **3 best trades, each a different strategy**, sized to your budget, with pros and cons, and a clear pick. Choose a **Quick** read or a full **Deep Scan**.
 
 ## At a glance
 
 | | |
 |---|---|
-| **You provide** | Ticker, direction (up / down / sideways / big move), timeframe, risk tolerance, and how many dollars you're willing to invest |
-| **It checks** | Price action, momentum, support/resistance and ceiling, earnings timing, analyst ratings, sentiment, dark-pool flow, options positioning, implied volatility |
+| **You provide** | Ticker, direction (up / down / sideways / big move), timeframe, risk tolerance, how many dollars you're willing to invest, and the analysis depth (Quick or Deep Scan) |
+| **It checks** | Quick: price action, trend, key levels, earnings timing, IV rank and one expiry. Deep Scan adds: momentum detail, momentum, the ceiling, analyst ratings, sentiment, dark-pool flow, options positioning, IV term structure and skew across several expiries |
 | **You get back** | A recommendation, market context, a signal scorecard, 3 trade options side by side (each sized to your budget), pros/cons, the reasons other structures were skipped, and a management plan |
 | **Structures** | Vertical debit and credit spreads, butterflies and iron butterflies, iron condors, calendars and diagonals, straddles and strangles. Never naked options. |
 
@@ -19,6 +19,22 @@ The skill decides in three layers, in this order:
 
 The market checks have two jobs: they **test your view** and they **place the strikes**. They never quietly replace your opinion. When the data disagrees with you, you're told why and given choices.
 
+## Quick vs Deep Scan
+
+Pick the depth when you run the skill (**Analysis depth**, default **Quick**). Both use the same hard gates, budget rules and strategy matrix, and both return 3 options of different strategies with a recommended pick. The difference is how much evidence is gathered and how many trades are compared.
+
+| What differs | **Quick** | **Deep Scan** |
+|---|---|---|
+| **Best for** | A fast first look, liquid large caps, small budgets, checking an idea | Bigger budgets, trades near earnings or other events, less liquid names, final check before placing |
+| **Time and cost** | Roughly 1–3 minutes; a few data calls | Several minutes; every specialist runs, so it costs more |
+| **Data gathered** | Price, trend vs 20/50-day averages, RSI, nearest support and resistance, earnings and ex-dividend dates, IV and IV rank, expected move | Everything in §2: full technicals and dark pool, catalysts and sentiment, analyst view and short interest, IV term structure, skew, IV vs HV, OI walls and max pain, earnings-move history |
+| **Option chain** | One expiry, the closest to your timeframe | 2–3 expiries around your timeframe |
+| **Scorecard (§4)** | Reduced: trend, momentum and levels only (other signals marked "not checked") | Full scorecard with all modifiers |
+| **Candidates (§7)** | One per shortlisted strategy (usually 3–4) | Several per eligible strategy (different expiries and widths), each leg's liquidity checked |
+| **Answer** | Labelled "Quick read"; 2–3 pros and cons per option; ends by suggesting a Deep Scan for large or event-sensitive trades | Full pros and cons, a "why not" for every skipped structure, and a complete management plan per option |
+
+**Trade-off:** Quick can miss a signal that changes the picture (an analyst downgrade, heavy put buying, a cheaper expiry next month). Treat a Quick read as a shortlist and run a Deep Scan before committing real money.
+
 ## 1. Inputs
 
 | Input | Options | Default |
@@ -28,6 +44,7 @@ The market checks have two jobs: they **test your view** and they **place the st
 | Timeframe | Short (≤ 3 weeks) / Medium (3–8 weeks) / Long (2–6 months) | Medium |
 | Risk tolerance | Aggressive / Balanced / Conservative | Balanced |
 | **Investment amount** | A range ("$1,500–$2,000") or one amount ("$2,000") | Required: always asked |
+| **Analysis depth** | Quick / Deep Scan (see above) | Quick |
 | Commission | Per contract, per leg | $0.65 |
 | Options approval | | Defined-risk trades only |
 
@@ -38,6 +55,8 @@ The market checks have two jobs: they **test your view** and they **place the st
 - **"Investment" means maximum loss including round-trip fees**, not just the premium. That keeps debit and credit trades comparable. No trade ever goes over the ceiling.
 
 ## 2. Data gathering
+
+*This is the Deep Scan. A Quick read gathers only the essentials listed in the comparison above, in one round, and pulls one expiry.*
 
 **Round 1, in parallel**
 
@@ -227,7 +246,7 @@ Always included in the answer.
 
 ## 12. What you get back
 
-1. **Recommendation** (1–2 lines): *"Recommended: Option A – [structure]: [contracts] × [strikes / expiry], $[total] at risk ([x]% of your $[min]–$[max] range)"*, and whether the signals agree, are neutral, or disagree with your view.
+1. **Depth label** ("Quick read" or "Deep Scan") and **recommendation** (1–2 lines): *"Recommended: Option A – [structure]: [contracts] × [strikes / expiry], $[total] at risk ([x]% of your $[min]–$[max] range)"*, and whether the signals agree, are neutral, or disagree with your view.
 2. **Market context:** price, trend, RSI, S1/S2, R1/R2/ceiling, earnings date (inside or outside the window), analyst consensus and target, sentiment, dark-pool read, IV rank, IV/HV, expected move.
 3. **Scorecard** with the composite score.
 4. **The 3 options side by side:** strategy, legs, contracts, net debit or credit, total investment including fees, % of budget used, max profit, max loss, breakeven(s), probability of profit, reward:risk, net delta and vega, profit-target and stop prices, exit date, and score.
@@ -239,6 +258,8 @@ Always included in the answer.
 ## Worked example
 
 *Made-up stock "XYZ". Option prices are illustrative Black-Scholes-style estimates, not real quotes.*
+
+*Shown as a Deep Scan. A Quick read would reach the same family of trades from one expiry and a reduced scorecard, with shorter pros and cons.*
 
 **Setup:** XYZ at $100. View: **Up**. Timeframe: 6 weeks (42 DTE). Risk: **Balanced**. Budget: **$1,500–$2,000**.
 
@@ -265,5 +286,6 @@ Always included in the answer.
 ## Limits
 
 - The framework and its thresholds are **common practitioner rules of thumb, not backtested values**. Treat them as a starting point.
+- A **Quick** read checks fewer signals and one expiry, so it can miss information a Deep Scan would catch.
 - Dark-pool and analyst data lag, and IBKR or delayed data can make Greeks and IV approximate.
 - Recommendations are research, not advice; nothing is ever placed as an order.

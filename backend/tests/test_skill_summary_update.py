@@ -24,3 +24,27 @@ def test_fills_once_and_keeps_later_edits():
         db.refresh(k)
         assert k.summary == "my edit"
         assert (CONTENT / "option_strategy_selector.md").exists()
+
+
+def test_adds_depth_input_and_prompt_section_once():
+    from app.api.launch import render
+    from app.seed import apply_skill_inputs
+
+    with TestClient(app), Session(engine) as db:
+        for d in db.exec(select(DismissedDefault).where(DismissedDefault.kind == "input_update")).all():
+            db.delete(d)
+        k = Skill(slug="oss_depth_t", name="Option Strategy Selector", prompt_template="Analyse {ticker}.",
+                  params=[{"name": "ticker", "label": "Ticker", "default": ""}])
+        db.add(k); db.commit()
+        apply_skill_inputs(db)
+        db.refresh(k)
+        depth = [p for p in k.params if p["name"] == "depth"]
+        assert depth and depth[0]["options"] == ["Quick", "Deep Scan"] and depth[0]["default"] == "Quick"
+        assert "## Analysis depth: {depth}" in k.prompt_template and k.prompt_template.startswith("Analyse {ticker}.")
+        out = render(k.prompt_template, {"ticker": "XYZ", "depth": "Deep Scan"}, k.params)
+        assert "## Analysis depth: **Deep Scan**" in out
+        assert "Analysis depth: **Quick**" in render(k.prompt_template, {"ticker": "XYZ"}, k.params)  # the default
+        k.params = [p for p in k.params if p["name"] != "depth"]; db.add(k); db.commit()
+        apply_skill_inputs(db)  # already applied: your removal stays
+        db.refresh(k)
+        assert not any(p["name"] == "depth" for p in k.params)

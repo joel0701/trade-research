@@ -545,10 +545,23 @@ def ensure_lists(db: Session) -> None:
 
 
 CONTENT = Path(__file__).parent / "content"
-# One-time summary updates for skills the user saved (matched by name or slug): (marker, file, names).
-SKILL_SUMMARIES = [("option_strategy_selector_summary_v1", "option_strategy_selector.md",
-                    {"option strategy selector", "options strategy selector", "option_strategy_selector",
-                     "options_strategy_selector"})]
+# One-time updates for skills the user saved (matched by name or slug).
+OSS_NAMES = {"option strategy selector", "options strategy selector", "option_strategy_selector",
+             "options_strategy_selector"}
+# Summaries: (marker, file, names). A new marker rewrites the summary once more.
+SKILL_SUMMARIES = [("option_strategy_selector_summary_v2", "option_strategy_selector.md", OSS_NAMES)]
+# Inputs added to a saved skill, with the prompt section that explains them:
+# (marker, names, param, prompt file appended when the template doesn't use the param yet).
+SKILL_INPUTS = [("option_strategy_selector_depth_v1", OSS_NAMES,
+                 {"name": "depth", "label": "Analysis depth", "options": ["Quick", "Deep Scan"], "default": "Quick",
+                  "help": "Quick: essentials and one expiry, a fast read. Deep Scan: every data source, several "
+                          "expiries and more candidates; slower and costs more."},
+                 "option_strategy_selector_depth.md")]
+
+
+def _saved_skills(db: Session, names: set[str]) -> list[Skill]:
+    return [k for k in db.exec(select(Skill)).all()
+            if k.name.strip().lower() in names or k.slug in names or "strategy selector" in k.name.lower()]
 
 
 def apply_skill_summaries(db: Session) -> None:
@@ -557,8 +570,7 @@ def apply_skill_summaries(db: Session) -> None:
     for marker, filename, names in SKILL_SUMMARIES:
         if marker in done:
             continue
-        hits = [k for k in db.exec(select(Skill)).all()
-                if k.name.strip().lower() in names or k.slug in names or "strategy selector" in k.name.lower()]
+        hits = _saved_skills(db, names)
         if not hits:
             continue  # not saved yet: tried again at the next start
         text = (CONTENT / filename).read_text().strip()
@@ -566,6 +578,27 @@ def apply_skill_summaries(db: Session) -> None:
             k.summary = text
             db.add(k)
         db.add(DismissedDefault(kind="summary_update", slug=marker))
+        db.commit()
+
+
+def apply_skill_inputs(db: Session) -> None:
+    """Add an input (and the prompt section using it) to one of your saved skills, once."""
+    done = dismissed(db, "input_update")
+    for marker, names, param, filename in SKILL_INPUTS:
+        if marker in done:
+            continue
+        hits = _saved_skills(db, names)
+        if not hits:
+            continue
+        section = (CONTENT / filename).read_text().strip()
+        for k in hits:
+            params = list(k.params or [])
+            if not any(p.get("name") == param["name"] for p in params):
+                k.params = params + [dict(param)]
+            if "{" + param["name"] + "}" not in k.prompt_template:
+                k.prompt_template = k.prompt_template.rstrip() + "\n\n" + section
+            db.add(k)
+        db.add(DismissedDefault(kind="input_update", slug=marker))
         db.commit()
 
 
@@ -577,6 +610,7 @@ def seed(db: Session) -> None:
         ensure_lists(db)
         ensure_tiers(db)
         apply_skill_summaries(db)
+        apply_skill_inputs(db)
         return
     db.add_all(TOOLS)
     db.commit()

@@ -225,6 +225,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
   <h2>Skills</h2>
   <p>A skill is a reusable instruction set for the AI team: a prompt template with fields, run by the Lead with the skill's model.</p>
   <p>Each skill has two tabs. <b>Overview</b> shows what you fill in when you run it (and the scanner it evaluates, if any), the model it runs with, and a <b>Summary</b>: how it evaluates (data, method, criteria, weighting) and what it returns. <b>Config</b> holds the settings below.</p>
+  <p>An input can be a dropdown: give it <code>"options": ["Quick", "Deep Scan"]</code> (and an optional <code>"help"</code> line) in the fields list on the Config tab. The <b>Option Strategy Selector</b> uses this for its <b>Analysis depth</b>: <b>Quick</b> (essentials and one expiry, a fast read) or <b>Deep Scan</b> (every data source, several expiries, more candidates; slower and costs more).</p>
   <p><b>Summary:</b> <b>Save as skill</b> in Research drafts one from the conversation, so the approach you worked out there is kept. For any skill, <b>Generate</b> drafts one with an AI model from the skill's settings, optionally drawing on a Research conversation you pick (the one it was saved from is suggested). You review and edit it before saving; <b>Write</b> lets you write your own.</p>
   <h3>Settings</h3>
   <table>

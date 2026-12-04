@@ -150,8 +150,13 @@ def normalize(draft: dict[str, Any], db: Session) -> dict[str, Any]:
             continue
         seen.add(new)
         template = template.replace("{" + old + "}", "{" + new + "}")
-        params.append({"name": new, "label": str(p.get("label") or new.replace("_", " ").title()),
-                       "default": str(p.get("default") or "")})
+        entry = {"name": new, "label": str(p.get("label") or new.replace("_", " ").title()),
+                 "default": str(p.get("default") or "")}
+        if isinstance(p.get("options"), list) and p["options"]:
+            entry["options"] = [str(o) for o in p["options"] if str(o).strip()]
+        if p.get("help"):
+            entry["help"] = str(p["help"])
+        params.append(entry)
 
     # Escape stray braces so str.format() only sees real placeholders.
     pieces, last = [], 0

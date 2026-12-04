@@ -653,3 +653,6 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
 .summary-body li { margin: 3px 0; }
 .summary-body li > table { margin-top: 8px; }
 .summary-body em { color: var(--muted); }
+
+/* Help line under a skill input in run forms */
+.param-help { display: block; margin: 4px 0 2px; font-weight: normal; }

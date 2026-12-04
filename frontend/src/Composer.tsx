@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AttachmentInfo, Json, uploadAttachment } from "./api";
 import { ArrowUp, Check, Chevron, Close, FileIcon, ModelMark, Paperclip, Sparkles } from "./icons";
 import { byVendor, ModelInfo, VENDOR_COLORS } from "./models";
+import ParamField, { initialValues } from "./ParamField";
 
 export type ModelTool = ModelInfo;
 
@@ -36,7 +37,7 @@ function SkillsMenu({ skills, onRun }: { skills: Json[]; onRun: (skill: Json, pa
   function pick(s: Json) {
     setChosen(s);
     setError("");
-    setParams(Object.fromEntries(s.params.map((p: Json) => [p.name, p.default ?? ""])));
+    setParams(initialValues(s.params));
   }
   async function run() {
     if (!chosen) return;
@@ -71,8 +72,8 @@ function SkillsMenu({ skills, onRun }: { skills: Json[]; onRun: (skill: Json, pa
               </div>
               {chosen.params.map((p: Json, i: number) => (
                 <label key={p.name}>{p.label ?? p.name}
-                  <input autoFocus={i === 0} value={params[p.name] ?? ""}
-                         onChange={(e) => setParams({ ...params, [p.name]: e.target.value })} />
+                  <ParamField p={p} autoFocus={i === 0} value={params[p.name] ?? ""}
+                              onChange={(v) => setParams({ ...params, [p.name]: v })} />
                 </label>
               ))}
               {error && <div className="error">{error}</div>}

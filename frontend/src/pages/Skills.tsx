@@ -6,6 +6,7 @@ import { Dialog, errorText, LeadModelSelect, Section, TwoPane, useDraft } from "
 import { Chip, Database, Gear, Prompt, Radar, Sparkles } from "../icons";
 import SourcePicker, { DataNotes, useSources } from "../SourcePicker";
 import SummaryCard, { DetailTabs, useDetailTab } from "../SummaryCard";
+import ParamField, { initialValue, initialValues, paramOptions } from "../ParamField";
 
 const BLANK = { slug: "", name: "New skill", description: "", prompt_template: "", lead_model_tool_id: null,
                 params: [{ name: "ticker", label: "Ticker", default: "" }], tool_ids: [], screener_id: null, summary: "", enabled: true };
@@ -33,8 +34,10 @@ function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: 
               <thead><tr><th>You fill in</th><th>Default</th></tr></thead>
               <tbody>
                 {params.map((p) => (
-                  <tr key={p.name}><td>{p.label ?? p.name} <code className="muted small">{`{${p.name}}`}</code></td>
-                    <td>{p.default ? p.default : <span className="muted">none</span>}</td></tr>
+                  <tr key={p.name}><td>{p.label ?? p.name} <code className="muted small">{`{${p.name}}`}</code>
+                      {paramOptions(p).length > 0 && <div className="small">Choose: {paramOptions(p).join(" / ")}</div>}
+                      {p.help && <div className="muted small">{p.help}</div>}</td>
+                    <td>{initialValue(p) || <span className="muted">none</span>}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -60,8 +63,7 @@ function RunSkillDialog({ skill, models, leadDefault, scanners, onClose }: {
   const scanner = scanners.find((x) => x.id === skill.screener_id);
   const modelName = (id: number | null | undefined) => models.find((m) => m.id === id)?.name ?? `Research default (${leadDefault || "Lead Analyst's model"})`;
   const navigate = useNavigate();
-  const [values, setValues] = useState<Record<string, string>>(
-    Object.fromEntries((skill.params ?? []).map((p: Json) => [p.name, p.default ?? ""])));
+  const [values, setValues] = useState<Record<string, string>>(() => initialValues(skill.params));
   const [model, setModel] = useState<number | null>(skill.lead_model_tool_id ?? null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
@@ -89,8 +91,8 @@ function RunSkillDialog({ skill, models, leadDefault, scanners, onClose }: {
         {(skill.params ?? []).map((p: Json, i: number) => (
           <div key={p.name}>
             <label>{p.label ?? p.name}</label>
-            <input autoFocus={i === 0} value={values[p.name] ?? ""} placeholder={p.default || ""}
-                   onChange={(e) => setValues({ ...values, [p.name]: e.target.value })} />
+            <ParamField p={p} autoFocus={i === 0} value={values[p.name] ?? ""}
+                        onChange={(v) => setValues({ ...values, [p.name]: v })} />
           </div>
         ))}
         <LeadModelSelect models={models} value={model} onChange={setModel} label="Model for this run"
@@ -172,7 +174,7 @@ export default function Skills() {
                      hint={draft.screener_id ? "how to evaluate the scanner's results" : "use {field} placeholders"}>
               <Field label="Prompt template" value={draft.prompt_template}
                      onChange={(prompt_template) => set({ prompt_template })} multiline rows={7} />
-              <JsonField label='Fields asked for when running: [{"name", "label", "default"}]' value={draft.params}
+              <JsonField label='Fields asked for when running: [{"name", "label", "default"}], plus optional "options": [...] for a dropdown and "help"' value={draft.params}
                          onChange={(params) => set({ params })} rows={6} />
             </Section>
             <Section tone="green" icon={<Chip />} title="Model" hint="follow-up questions use the Research default">
