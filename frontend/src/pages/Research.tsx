@@ -157,16 +157,33 @@ export default function Research() {
     return () => clearInterval(t);
   }, [anyRunning]);
 
+  // Scrolling happens after React has drawn the change it's about (a question just sent, an answer
+  // starting), so it measures the new content. Scrolling in the next animation frame could run
+  // before that, leaving the view where it was.
+  const [scrollTo, setScrollTo] = useState<{ to: "answer" | "bottom"; n: number } | null>(null);
+  useEffect(() => {
+    if (!scrollTo) return;
+    if (scrollTo.to === "answer" && answerRef.current) answerRef.current.scrollIntoView({ block: "start", behavior: "smooth" });
+    else scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
+  }, [scrollTo]);
+  // While a question is being researched (before its answer starts streaming), keep the end of the
+  // chat in view: the question, the Lead's notes and the "Researching…" status, as they change.
+  // Stops when you scroll yourself, so it never fights you.
+  const pinBottom = useRef(false);
+  useEffect(() => {
+    if (busy && !liveText && pinBottom.current) {
+      const el = scroller.current;
+      if (el) el.scrollTo({ top: el.scrollHeight });
+    }
+  }, [messages, busy, liveText, runs]);
+  const userScrolled = () => { pinBottom.current = false; };
   /** Scroll so the top of the latest answer is visible (not the bottom of it). */
-  function showLatestAnswer() {
-    requestAnimationFrame(() => {
-      if (answerRef.current) answerRef.current.scrollIntoView({ block: "start", behavior: "smooth" });
-      else scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-    });
-  }
+  const showLatestAnswer = () => setScrollTo((r) => ({ to: "answer", n: (r?.n ?? 0) + 1 }));
+  /** Scroll to the end: the question just sent and the "Researching…" status. */
+  const showBottom = () => { pinBottom.current = true; setScrollTo((r) => ({ to: "bottom", n: (r?.n ?? 0) + 1 })); };
 
   useEffect(() => {
-    setError(""); setFocusRunId(null); setPendingConfirm(null);
+    setError(""); setFocusRunId(null); setPendingConfirm(null); pinBottom.current = false;
     setRestore((r) => (r && r.sid === sessionId ? r : undefined));
     if (sessionId == null || createdHere.current !== sessionId) setBoxKey((k) => k + 1);
     if (sessionId == null) return;
@@ -220,7 +237,7 @@ export default function Research() {
       setNow(Date.now());
       patchView(target, (v) => ({ busy: true, liveText: false, waitNote: null,
                                   messages: confirm.hidden ? v.messages : [...v.messages, { role: "user", text, attachments }] }));
-      requestAnimationFrame(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }));
+      showBottom();
 
       let startNewAnswer = true; // the Lead's text before a tool call is an interim note: replace it
       let keepPrevious = false;  // a new stage started: the previous stage's answer stays
@@ -277,7 +294,7 @@ export default function Research() {
       streaming.current.delete(target);
       if (needsConfirm) {
         patchView(target, { busy: false });
-        if (here()) requestAnimationFrame(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" }));
+        if (here()) showBottom();
         return;
       }
       loadSessions();
@@ -411,7 +428,8 @@ export default function Research() {
           key: String(m.id ?? `live-${messages.indexOf(m)}`), role: m.role as "user" | "assistant", text: m.text, created_at: m.created_at,
           label: models.find((x) => x.config?.model_id === m.model)?.name ?? m.model ?? undefined,
         }))} />
-        <div className="messages" ref={scroller}>
+        <div className="messages" ref={scroller} onWheel={userScrolled} onTouchMove={userScrolled}
+             onKeyDown={(e) => { if (["PageUp", "ArrowUp", "Home"].includes(e.key)) userScrolled(); }}>
           {fresh && (
             <div className="fresh-start">
               {composer}
