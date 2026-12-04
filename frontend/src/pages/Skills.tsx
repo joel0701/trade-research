@@ -57,14 +57,15 @@ function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: 
   );
 }
 
-function RunSkillDialog({ skill, models, leadDefault, scanners, onClose }: {
-  skill: Json; models: Json[]; leadDefault: string; scanners: Json[]; onClose: () => void;
+function RunSkillDialog({ skill, models, leadDefault, leadId, scanners, onClose }: {
+  skill: Json; models: Json[]; leadDefault: string; leadId: number | null; scanners: Json[]; onClose: () => void;
 }) {
   const scanner = scanners.find((x) => x.id === skill.screener_id);
   const modelName = (id: number | null | undefined) => models.find((m) => m.id === id)?.name ?? `Research default (${leadDefault || "Lead Analyst's model"})`;
   const navigate = useNavigate();
   const [values, setValues] = useState<Record<string, string>>(() => initialValues(skill.params));
-  const [model, setModel] = useState<number | null>(skill.lead_model_tool_id ?? null);
+  // Starts on the skill's own model, else the Research default model itself (no separate "default" entry).
+  const [model, setModel] = useState<number | null>(skill.lead_model_tool_id ?? leadId);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const missing = (skill.params ?? []).filter((p: Json) => !String(values[p.name] ?? "").trim());
@@ -72,7 +73,9 @@ function RunSkillDialog({ skill, models, leadDefault, scanners, onClose }: {
   async function run() {
     setRunning(true); setError("");
     try {
-      const r = await api.post(`/skills/${skill.id}/run`, { params: values, lead_model_tool_id: model });
+      // The Research default with no model of the skill's own: send none, so follow-ups keep using the default.
+      const pick = !skill.lead_model_tool_id && model === leadId ? null : model;
+      const r = await api.post(`/skills/${skill.id}/run`, { params: values, lead_model_tool_id: pick });
       navigate(`/research/${r.session_id}`, { state: { autoSend: r.prompt, hidden: !!r.hidden } });
     } catch (e: any) { setError(errorText(e)); setRunning(false); }
   }
@@ -96,7 +99,7 @@ function RunSkillDialog({ skill, models, leadDefault, scanners, onClose }: {
           </div>
         ))}
         <LeadModelSelect models={models} value={model} onChange={setModel} label="Model for this run"
-                         hint="follow-up questions use the Research default" defaultLabel={`Research default (${leadDefault || "Lead Analyst's model"})`} />
+                         hint="follow-up questions use the Research default" />
         <DataNotes ids={skill.tool_ids ?? []} />
         {error && <p className="error">{error}</p>}
         <div className="actions">
@@ -116,6 +119,7 @@ export default function Skills() {
   const { draft, set } = useDraft(crud.selected);
   const [models, setModels] = useState<Json[]>([]);
   const [leadDefault, setLeadDefault] = useState("");
+  const [leadId, setLeadId] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [scanners, setScanners] = useState<Json[]>([]);
   const [tab, setTab] = useDetailTab("skills.tab");
@@ -125,6 +129,7 @@ export default function Skills() {
     api.get("/screeners").then(setScanners);
     api.get("/team").then((rs) => {
       const id = rs.find((r: Json) => r.is_lead)?.model_tool_id;
+      setLeadId(id ?? null);
       api.get("/models").then((ms) => setLeadDefault(ms.find((m: Json) => m.id === id)?.name ?? ""));
     });
   }, []);
@@ -202,7 +207,7 @@ export default function Skills() {
       )}
       {running && draft?.id && (
         <RunSkillDialog skill={crud.items.find((s) => s.id === draft.id) ?? draft} models={models}
-                        leadDefault={leadDefault} scanners={scanners} onClose={() => setRunning(false)} />
+                        leadDefault={leadDefault} leadId={leadId} scanners={scanners} onClose={() => setRunning(false)} />
       )}
     </TwoPane>
   );
