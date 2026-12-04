@@ -25,14 +25,24 @@ SCHEMA = {
         "name": {"type": "string"},
         "description": {"type": "string"},
         "prompt_template": {"type": "string"},
+        "summary": {"type": "string"},
         "params": {"type": "array", "items": {
             "type": "object",
             "properties": {"name": {"type": "string"}, "label": {"type": "string"}, "default": {"type": "string"}},
             "required": ["name", "label", "default"], "additionalProperties": False}},
     },
-    "required": ["name", "description", "prompt_template", "params"],
+    "required": ["name", "description", "prompt_template", "summary", "params"],
     "additionalProperties": False,
 }
+
+SUMMARY_GUIDE = """Use these
+  headings: "## What it does", "## Inputs", "## Data used", "## How it evaluates", "## What you get
+  back", "## Limits". Under "How it evaluates", give the method step by step, with every criterion,
+  weight, score, threshold and filter that was decided (e.g. "liquidity 30%: open interest above
+  500, bid/ask spread under 10% of mid"). Under "What you get back", list the sections, tables and
+  columns, and the form of any recommendation. Be specific and complete, but only describe what was
+  actually decided: never invent weights or rules. Write for the person who will run it."""
+
 
 SYSTEM = """You turn a stock and options research conversation into a reusable "skill": a prompt
 template the user can run again on different inputs.
@@ -44,7 +54,11 @@ template the user can run again on different inputs.
 - Use few parameters (usually 1-3). Parameter names are lowercase identifiers. Give each a short
   label and a sensible default ("" if none, e.g. for a ticker).
 - name: 2-5 words, Title Case. description: one sentence on what the skill produces.
-- Do not include the answers from the conversation in the template."""
+- Do not include the answers from the conversation in the template.
+- If the conversation worked out an approach (which data to use, how to analyse it, criteria,
+  scoring or weighting, thresholds, filters, the output format), put all of it in the template so
+  every run follows it.
+- summary: a Markdown explanation for the user of how the skill works and what it returns. """ + SUMMARY_GUIDE
 
 
 class DraftError(Exception):
@@ -75,16 +89,18 @@ def transcript(convo: list[dict[str, Any]]) -> str:
     return out[-MAX_TRANSCRIPT_CHARS:]
 
 
-async def complete_json(model: ModelConfig, system: str, user: str) -> dict[str, Any]:
-    """Ask a model for a JSON object matching SCHEMA."""
+async def complete_json(model: ModelConfig, system: str, user: str, schema: dict[str, Any] | None = None,
+                        max_tokens: int = 8000) -> dict[str, Any]:
+    """Ask a model for a JSON object matching the schema (SCHEMA, a skill draft, by default)."""
+    schema = schema or SCHEMA
     provider = provider_of({"provider": model.provider})
     if provider.api == "mock":
         return mock_skill_draft(user)
     if provider.api == "anthropic":
         resp = await client().messages.create(
-            model=model.model_id, max_tokens=4000, system=system,
+            model=model.model_id, max_tokens=max_tokens, system=system,
             messages=[{"role": "user", "content": user}],
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
         )
         if resp.stop_reason == "refusal":
             raise DraftError("The model declined to draft this skill.")
@@ -93,8 +109,9 @@ async def complete_json(model: ModelConfig, system: str, user: str) -> dict[str,
         from app.llm.openai_loop import openai_client
 
         oc = openai_client(provider)
-        msgs = [{"role": "system", "content": system + "\n\nReply with only a JSON object with keys: "
-                 "name, description, prompt_template, params (list of {name, label, default})."},
+        keys = ", ".join(schema["properties"])
+        msgs = [{"role": "system", "content": system + f"\n\nReply with only a JSON object with keys: {keys}."
+                 + (" params is a list of {name, label, default}." if "params" in schema["properties"] else "")},
                 {"role": "user", "content": user}]
         try:
             resp = await oc.chat.completions.create(model=model.model_id, messages=msgs,
@@ -159,7 +176,8 @@ def normalize(draft: dict[str, Any], db: Session) -> dict[str, Any]:
         slug, n = f"{base}_{n}", n + 1
 
     return {"slug": slug, "name": name, "description": str(draft.get("description") or "").strip()[:300],
-            "prompt_template": template, "params": params, "enabled": True}
+            "prompt_template": template, "params": params, "summary": str(draft.get("summary") or "").strip(),
+            "enabled": True}
 
 
 async def draft_skill(db: Session, convo: list[dict[str, Any]]) -> dict[str, Any]:

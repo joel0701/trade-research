@@ -171,6 +171,8 @@ def mock_skill_draft(transcript: str) -> dict[str, Any]:
     ticker = guess_ticker(first)
     template = first.replace("*", "").replace(ticker, "{ticker}") if ticker != "SPY" else first.replace("*", "")
     return {"name": "Test Mode Drafted Skill", "description": "Drafted in Test mode (no cost).",
+            "summary": "## What it does\nDrafted in Test mode (no AI model was called).\n\n## How it evaluates\n"
+                       "Follows the prompt.\n\n## What you get back\nAn answer in a new Research session.",
             "prompt_template": template, "params": [{"name": "ticker", "label": "Ticker", "default": ""}]
             if "{ticker}" in template else []}
 

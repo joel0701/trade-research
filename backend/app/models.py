@@ -188,6 +188,10 @@ class Skill(SQLModel, table=True):
     lead_model_tool_id: int | None = None  # model for the skill's run (first answer); follow-ups use the default
     # Data sources sessions from this skill use (empty = the full team's sources).
     tool_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON))
+    # Plain-language explanation (Markdown): the approach (data, method, weighting) and what the
+    # answer contains. Drafted from the Research conversation it came from, or generated on request.
+    summary: str = ""
+    source_session_id: int | None = None  # the Research session it was saved from, if any
     enabled: bool = True
 
 
@@ -218,6 +222,8 @@ class Screener(SQLModel, table=True):
     # No longer used (scanners don't run the Lead); kept so older databases still load.
     lead_model_tool_id: int | None = None
     follow_up_prompt: str = ""
+    # Plain-language explanation (Markdown): how the scan finds stocks and what the results show.
+    summary: str = ""
     enabled: bool = True
 
 

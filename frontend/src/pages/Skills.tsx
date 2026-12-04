@@ -4,10 +4,55 @@ import { api, Json } from "../api";
 import { Field, JsonField, Toggle, useCrud } from "../admin";
 import { Dialog, errorText, LeadModelSelect, Section, TwoPane, useDraft } from "../TwoPane";
 import { Chip, Database, Gear, Prompt, Radar, Sparkles } from "../icons";
-import SourcePicker, { DataNotes } from "../SourcePicker";
+import SourcePicker, { DataNotes, useSources } from "../SourcePicker";
+import SummaryCard, { DetailTabs, useDetailTab } from "../SummaryCard";
 
 const BLANK = { slug: "", name: "New skill", description: "", prompt_template: "", lead_model_tool_id: null,
-                params: [{ name: "ticker", label: "Ticker", default: "" }], tool_ids: [], screener_id: null, enabled: true };
+                params: [{ name: "ticker", label: "Ticker", default: "" }], tool_ids: [], screener_id: null, summary: "", enabled: true };
+
+/** Overview: what you fill in when running, the model, and the summary of the approach and output. */
+function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: {
+  skill: Json; models: Json[]; leadDefault: string; scanners: Json[]; onSaveSummary: (summary: string) => Promise<unknown>;
+}) {
+  const { tools } = useSources();
+  const scanner = scanners.find((x) => x.id === skill.screener_id);
+  const model = models.find((m) => m.id === skill.lead_model_tool_id);
+  const params: Json[] = skill.params ?? [];
+  const sources = (skill.tool_ids ?? []).map((id: number) => tools.find((t) => t.id === id)?.name).filter(Boolean);
+  return (
+    <div className="overview">
+      <div className="overview-grid">
+        <section className="card">
+          <h3>Inputs</h3>
+          {scanner && (
+            <p className="overview-line"><span className="badge badge-scan">Scanner</span> Evaluates the results of
+              <strong> {scanner.name}</strong>, which runs first (no AI model, no cost).</p>
+          )}
+          {params.length ? (
+            <table className="inputs-table">
+              <thead><tr><th>You fill in</th><th>Default</th></tr></thead>
+              <tbody>
+                {params.map((p) => (
+                  <tr key={p.name}><td>{p.label ?? p.name} <code className="muted small">{`{${p.name}}`}</code></td>
+                    <td>{p.default ? p.default : <span className="muted">none</span>}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <p className="muted">{scanner ? "Nothing else to fill in." : "Nothing to fill in: it runs as is."}</p>}
+        </section>
+        <section className="card">
+          <h3>Model</h3>
+          <p className="overview-line"><strong>{model ? model.name : `Research default: ${(leadDefault || "the Lead Analyst's model").replace(/^Default:\s*/, "")}`}</strong>
+            {model && !model.available && <span className="error small"> · not available</span>}</p>
+          <p className="muted small">Writes the skill's answer. Follow-up questions use the Research default. You can pick
+            another model when you run it.</p>
+          <p className="muted small">Data: {sources.length ? sources.join(", ") : "the full team's data sources"}.</p>
+        </section>
+      </div>
+      <SummaryCard kind="skill" item={skill} onSave={onSaveSummary} />
+    </div>
+  );
+}
 
 function RunSkillDialog({ skill, models, leadDefault, scanners, onClose }: {
   skill: Json; models: Json[]; leadDefault: string; scanners: Json[]; onClose: () => void;
@@ -71,6 +116,7 @@ export default function Skills() {
   const [leadDefault, setLeadDefault] = useState("");
   const [running, setRunning] = useState(false);
   const [scanners, setScanners] = useState<Json[]>([]);
+  const [tab, setTab] = useDetailTab("skills.tab");
 
   useEffect(() => {
     api.get("/models").then(setModels);
@@ -85,7 +131,7 @@ export default function Skills() {
 
   return (
     <TwoPane title="Skills" panelKey="skills" items={crud.items} selectedId={crud.selected?.id}
-             onSelect={crud.setSelected} onNew={() => crud.setSelected(structuredClone(BLANK))}>
+             onSelect={crud.setSelected} onNew={() => { crud.setSelected(structuredClone(BLANK)); setTab("config"); }}>
       {!draft ? <p className="muted">Select a skill, or create one with + New.</p> : (
         <div className="detail">
           <div className="detail-head">
@@ -97,6 +143,13 @@ export default function Skills() {
                     title={!draft.id ? "Save the skill first" : !draft.enabled ? "Enable the skill to run it" : "Run this skill"}
                     onClick={() => setRunning(true)}>▶ Run</button>
           </div>
+          <DetailTabs tab={tab} onChange={setTab} />
+          {tab === "overview" ? (
+            <SkillOverview skill={draft} models={models} leadDefault={leadDefault} scanners={scanners}
+                           onSaveSummary={async (summary) => {
+                             if (!(await crud.save({ ...draft, summary }))) throw new Error("Couldn't save the summary.");
+                           }} />
+          ) : (
           <div className="cfg-stack">
             <Section tone="blue" icon={<Gear />} title="Setup">
               <Field label="Name" value={draft.name} onChange={(name) => set({ name })} />
@@ -142,6 +195,7 @@ export default function Skills() {
               {draft.id && <button onClick={() => crud.remove(draft)}>Delete</button>}
             </div>
           </div>
+          )}
         </div>
       )}
       {running && draft?.id && (

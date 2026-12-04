@@ -224,6 +224,8 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 <section id="skills">
   <h2>Skills</h2>
   <p>A skill is a reusable instruction set for the AI team: a prompt template with fields, run by the Lead with the skill's model.</p>
+  <p>Each skill has two tabs. <b>Overview</b> shows what you fill in when you run it (and the scanner it evaluates, if any), the model it runs with, and a <b>Summary</b>: how it evaluates (data, method, criteria, weighting) and what it returns. <b>Config</b> holds the settings below.</p>
+  <p><b>Summary:</b> <b>Save as skill</b> in Research drafts one from the conversation, so the approach you worked out there is kept. For any skill, <b>Generate</b> drafts one with an AI model from the skill's settings, optionally drawing on a Research conversation you pick (the one it was saved from is suggested). You review and edit it before saving; <b>Write</b> lets you write your own.</p>
   <h3>Settings</h3>
   <table>
     <tr><th>Section</th><th>Setting</th><th>What it does</th></tr>
@@ -244,6 +246,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 <section id="scanners">
   <h2>Scanners</h2>
   <p>A scanner filters market data with set criteria and shows the matches. <b>No AI model runs and nothing is charged.</b> You then ask about the results.</p>
+  <p><b>Overview</b> shows what the Run dialog asks for (with the defaults), that no model runs, the skills built on it, and a <b>Summary</b> of how it screens and what the results show (<b>Generate</b> drafts one with an AI model; review it before saving). <b>Config</b> holds the settings below.</p>
   <h3>Types</h3>
   <table>
     <tr><th>Type</th><th>How it scans</th><th>Settings</th></tr>

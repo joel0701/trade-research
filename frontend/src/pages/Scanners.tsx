@@ -6,6 +6,7 @@ import { Dialog, errorText, Section, TwoPane, useDraft } from "../TwoPane";
 import { Gear, Radar } from "../icons";
 import { useSources } from "../SourcePicker";
 import { PricingIcon } from "../Pricing";
+import SummaryCard, { DetailTabs, useDetailTab } from "../SummaryCard";
 
 type Option = { code: string; label: string };
 
@@ -25,7 +26,55 @@ function NumberField({ label, value, onChange, hint }:
 }
 
 const BLANK = { slug: "", name: "New scanner", description: "", source: "rules", params: {}, universe: [], rules: { all: [] },
-                sort_by: null, limit: 25, enabled: true };
+                sort_by: null, limit: 25, summary: "", enabled: true };
+
+/** Overview: what's asked when you run it, that no model runs, skills built on it, and the summary. */
+function ScannerOverview({ scanner, codes, locations, universes, skills, onSaveSummary }: {
+  scanner: Json; codes: Option[]; locations: Option[]; universes: Universe[]; skills: Json[];
+  onSaveSummary: (summary: string) => Promise<unknown>;
+}) {
+  const ibkr = scanner.source === "ibkr";
+  const p = scanner.params ?? {};
+  const list = universes.find((u) => u.key === scanner.universe_index);
+  const extra: string[] = scanner.universe ?? [];
+  const money = (n: number | undefined, unit = "") => (n == null ? <span className="muted">none</span> : `${unit}${n.toLocaleString()}`);
+  const rows: [string, React.ReactNode][] = ibkr ? [
+    ["IBKR scan", codes.find((c) => c.code === p.scan_code)?.label ?? p.scan_code ?? "—"],
+    ["Market", locations.find((l) => l.code === (p.location ?? "STK.US.MAJOR"))?.label ?? p.location],
+    ["Results from IBKR", p.rows ?? 25],
+    ["Min price", money(p.above_price, "$")],
+    ["Min volume", money(p.above_volume)],
+    ["Min market cap ($M)", money(p.market_cap_above, "$")],
+  ] : [
+    ["Stocks to scan", list ? `${list.label}${list.count ? ` (${list.count})` : ""}` : `Custom list (${extra.length} tickers)`],
+    ...(list && extra.length ? [["Extra tickers", extra.join(", ")] as [string, React.ReactNode]] : []),
+  ];
+  const usedBy = skills.filter((k) => k.screener_id === scanner.id);
+  return (
+    <div className="overview">
+      <div className="overview-grid">
+        <section className="card">
+          <h3>Inputs</h3>
+          <table className="inputs-table">
+            <thead><tr><th>Asked when you run it</th><th>Default</th></tr></thead>
+            <tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody>
+          </table>
+          <p className="muted small">Changes in the Run dialog apply to that run only.
+            Up to {scanner.limit} results{scanner.sort_by ? `, sorted by ${scanner.sort_by}` : ""}.</p>
+        </section>
+        <section className="card">
+          <h3>Model</h3>
+          <p className="overview-line"><strong>None: no AI model runs</strong></p>
+          <p className="muted small">{ibkr ? "IBKR finds the stocks" : "The rule engine finds the stocks"}; the results are shown
+            in a new Research session at no cost. Ask about them there, or build a skill on this scanner to have them evaluated
+            automatically.</p>
+          {usedBy.length > 0 && <p className="muted small">Skills built on it: {usedBy.map((k) => k.name).join(", ")}.</p>}
+        </section>
+      </div>
+      <SummaryCard kind="scanner" item={scanner} onSave={onSaveSummary} />
+    </div>
+  );
+}
 
 /** What the scan itself uses. After the results, the Lead analyses them like any research question. */
 function ScanData({ source }: { source: string }) {
@@ -138,7 +187,10 @@ export default function Scanners() {
   const [locations, setLocations] = useState<Option[]>([]);
   const [running, setRunning] = useState(false);
   const [universes, setUniverses] = useState<Universe[]>([]);
+  const [skills, setSkills] = useState<Json[]>([]);
+  const [tab, setTab] = useDetailTab("scanners.tab");
   useEffect(() => {
+    api.get("/skills").then(setSkills).catch(() => {});
     api.get("/scanner-options").then((o) => { setCodes(o.scan_codes); setLocations(o.locations); }).catch(() => {});
     api.get("/universes").then(setUniverses).catch(() => {});
   }, []);
@@ -151,7 +203,7 @@ export default function Scanners() {
 
   return (
     <TwoPane title="Scanners" panelKey="scanners" items={crud.items} selectedId={crud.selected?.id}
-             onSelect={crud.setSelected} onNew={() => crud.setSelected(structuredClone(BLANK))} rowExtra={badge}>
+             onSelect={crud.setSelected} onNew={() => { crud.setSelected(structuredClone(BLANK)); setTab("config"); }} rowExtra={badge}>
       {!s ? <p className="muted">Select a scanner, or create one with + New.</p> : (
         <div className="detail">
           <div className="detail-head">
@@ -163,6 +215,13 @@ export default function Scanners() {
                     title={!s.id ? "Save the scanner first" : !s.enabled ? "Enable the scanner to run it" : "Run this scanner"}
                     onClick={() => setRunning(true)}>▶ Run</button>
           </div>
+          <DetailTabs tab={tab} onChange={setTab} />
+          {tab === "overview" ? (
+            <ScannerOverview scanner={s} codes={codes} locations={locations} universes={universes} skills={skills}
+                             onSaveSummary={async (summary) => {
+                               if (!(await crud.save({ ...s, summary }))) throw new Error("Couldn't save the summary.");
+                             }} />
+          ) : (
           <div className="cfg-stack">
             <Section tone="blue" icon={<Gear />} title="Setup">
             <Field label="Name" value={s.name} onChange={(name) => set({ name })} />
@@ -224,6 +283,7 @@ export default function Scanners() {
               {s.id && <button onClick={() => crud.remove(s)}>Delete</button>}
             </div>
           </div>
+          )}
         </div>
       )}
       {running && s?.id && (

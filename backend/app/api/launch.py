@@ -22,6 +22,40 @@ from app.tools.ibkr_gateway import LOCATIONS, SCAN_CODES, GatewayError
 router = APIRouter(tags=["launch"])
 
 
+class SummaryRequest(BaseModel):
+    session_id: int | None = None  # a Research conversation to draw the approach from (skills)
+
+
+@router.post("/skills/{skill_id}/summary")
+async def skill_summary(skill_id: int, body: SummaryRequest, db: Session = Depends(get_session)) -> dict[str, str]:
+    """Draft a summary of the skill (not saved: the user reviews it first)."""
+    from app.skill_draft import DraftError
+    from app.summaries import generate
+
+    skill = db.get(Skill, skill_id)
+    if skill is None:
+        raise HTTPException(404)
+    try:
+        return await generate(db, skill, body.session_id or skill.source_session_id)
+    except DraftError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@router.post("/screeners/{screener_id}/summary")
+async def scanner_summary(screener_id: int, db: Session = Depends(get_session)) -> dict[str, str]:
+    """Draft a summary of the scanner (not saved: the user reviews it first)."""
+    from app.skill_draft import DraftError
+    from app.summaries import generate
+
+    sc = db.get(Screener, screener_id)
+    if sc is None:
+        raise HTTPException(404)
+    try:
+        return await generate(db, sc)
+    except DraftError as e:
+        raise HTTPException(422, str(e)) from e
+
+
 class SkillRun(BaseModel):
     params: dict[str, str] = {}
     # A model picked in the Research box: runs the skill and stays the session's model for follow-ups.

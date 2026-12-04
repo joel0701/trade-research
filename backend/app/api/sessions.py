@@ -324,6 +324,7 @@ async def skill_draft(session_id: int, db: Session = Depends(get_session)) -> di
             for tc in (r.tool_calls or [])}
     tools = db.exec(select(Tool).where(Tool.kind != "model")).all()
     draft["tool_ids"] = [t.id for t in tools if t.slug in used]
+    draft["source_session_id"] = session_id  # kept with the skill: its summary can draw on this conversation
     return draft
 
 
