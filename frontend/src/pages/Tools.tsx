@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DefaultModels from "../DefaultModels";
+import DataCategories from "../DataCategories";
 import { LEVELS } from "../ModelChoice";
 import { api, Json } from "../api";
 import { Field, JsonField, MasterDetail, Toggle, useCrud } from "../admin";
@@ -371,7 +372,8 @@ export default function Tools() {
     match: (t: Json) => (t.capabilities?.length ? t.capabilities.includes(c.slug) : c.slug === "other"),
   }));
   return (
-    <MasterDetail title="Data sources" crud={tools} header={header} filter={(t) => t.kind !== "model"} groups={groups}
+    <MasterDetail title="Data sources" crud={tools} filter={(t) => t.kind !== "model"} groups={groups}
+      header={<>{header}<DataCategories onChanged={() => { tools.reload(); api.get<Capability[]>("/capabilities").then(setCaps); }} /></>}
       blank={{ slug: "", name: "", kind: "mcp_server", description: "", connection_id: null, capabilities: [], config: {}, notes: "", enabled: true }}
       rowIcon={(t) => <PricingIcon pricing={connPricing(t.connection_id)} />}
       rowExtra={(t) => <StatusBadge s={status[t.id]} />}>

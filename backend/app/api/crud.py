@@ -78,6 +78,34 @@ def check_final_effort(db: Session, tool_id: int | None, final: str | None) -> s
     return final
 
 
+def check_categories(db: Session, cats: Any) -> list[str]:
+    """Data categories picked by a team member or skill: known ones, each once."""
+    from app.models import DataCategory
+
+    if cats is None:
+        return []
+    if not isinstance(cats, list):
+        raise HTTPException(422, "Data categories must be a list.")
+    known = {c.slug for c in db.exec(select(DataCategory)).all()}
+    bad = [c for c in cats if c not in known]
+    if bad:
+        raise HTTPException(422, f"Unknown data categories: {', '.join(map(str, bad))}.")
+    return list(dict.fromkeys(cats))
+
+
+def check_scanner_sources(db: Session, ids: Any) -> list[int]:
+    """A scanner's sources: data sources in the Scanners category."""
+    from app.data_categories import SCANNERS
+    from app.models import Tool
+
+    ids = list(dict.fromkeys(ids or []))
+    for i in ids:
+        t = db.get(Tool, i)
+        if t is None or SCANNERS not in (t.capabilities or []):
+            raise HTTPException(422, "A scanner can only use sources in the Scanners data category.")
+    return ids
+
+
 # Model field of each table whose rows pick a model + effort.
 CHOICE_FIELDS = {"role": "model_tool_id", "skill": "lead_model_tool_id"}
 
@@ -103,13 +131,24 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
         check_effort(body, allow_auto=allow_auto)
         if model.__tablename__ in CHOICE_FIELDS:
             check_choice(db, body.get(CHOICE_FIELDS[model.__tablename__]), body.get("effort"), allow_auto)
+        if model.__tablename__ in ("role", "skill") and "categories" in body:
+            body["categories"] = check_categories(db, body["categories"])
+        if model.__tablename__ == "screener" and "tool_ids" in body:
+            body["tool_ids"] = check_scanner_sources(db, body["tool_ids"])
+        elif model.__tablename__ == "screener":  # not chosen: what its kind of scan needs
+            from app.data_categories import default_scanner_sources
+            body["tool_ids"] = default_scanner_sources(db, body.get("source", "rules"), body.get("universe_index"))
         if model.__tablename__ == "role" and body.get("final_effort") is not None:
             body["final_effort"] = check_final_effort(db, body.get("model_tool_id"), body["final_effort"])
         item = model.model_validate(body)
         db.add(item)
         db.commit()
         db.refresh(item)
-        return item.model_dump()
+        out = item.model_dump()
+        if model.__tablename__ == "tool":
+            from app.data_categories import sync
+            sync(db)  # a new source joins its categories
+        return out
 
     @router.put("/{item_id}")
     def update_item(item_id: int, body: dict[str, Any], db: Session = Depends(get_session)) -> dict[str, Any]:
@@ -119,6 +158,16 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
         body.pop("id", None)
         allow_auto = model.__tablename__ == "role" and bool(body.get("is_lead", getattr(item, "is_lead", False)))
         check_effort(body, getattr(item, "kind", None), allow_auto=allow_auto)
+        if model.__tablename__ in ("role", "skill") and "categories" in body:
+            body["categories"] = check_categories(db, body["categories"])
+        if model.__tablename__ == "screener" and "tool_ids" in body:
+            body["tool_ids"] = check_scanner_sources(db, body["tool_ids"])
+        elif model.__tablename__ == "screener" and ({"source", "universe_index"} & set(body)):
+            # Its kind of scan or stock list changed: add what the scan now needs to its sources.
+            from app.data_categories import default_scanner_sources
+            need = default_scanner_sources(db, body.get("source", item.source),
+                                           body.get("universe_index", item.universe_index))
+            body["tool_ids"] = list(dict.fromkeys([*(item.tool_ids or []), *need]))
         merged = model.model_validate({**item.model_dump(), **body})
         field = CHOICE_FIELDS.get(model.__tablename__)
         if field and (field in body or "effort" in body):
@@ -130,7 +179,11 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
         db.add(item)
         db.commit()
         db.refresh(item)
-        return item.model_dump()
+        out = item.model_dump()
+        if model.__tablename__ == "tool":
+            from app.data_categories import sync
+            sync(db)  # its categories or connection may have changed
+        return out
 
     @router.delete("/{item_id}")
     def delete_item(item_id: int, db: Session = Depends(get_session)) -> dict[str, bool]:
@@ -143,7 +196,7 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
             # Remember the deletion so built-in defaults aren't recreated on the next start.
             db.add(DismissedDefault(kind=model.__tablename__, slug=item.slug))
         if model is Tool:  # don't leave the deleted source in roles' or skills' lists
-            for owner in [*db.exec(select(Role)).all(), *db.exec(select(Skill)).all()]:
+            for owner in [*db.exec(select(Role)).all(), *db.exec(select(Skill)).all(), *db.exec(select(Screener)).all()]:
                 if item.id in (owner.tool_ids or []):
                     owner.tool_ids = [i for i in owner.tool_ids if i != item.id]
                     db.add(owner)
@@ -157,6 +210,9 @@ def crud_router(model: type[SQLModel], prefix: str) -> APIRouter:
                 db.add(sk)
         db.delete(item)
         db.commit()
+        if model is Tool:
+            from app.data_categories import sync
+            sync(db)  # a connection with no sources left leaves its categories
         return {"ok": True}
 
     return router

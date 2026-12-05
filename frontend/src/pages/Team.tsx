@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Json } from "../api";
 import { Field, MasterDetail, Toggle, useCrud } from "../admin";
-import SourcePicker from "../SourcePicker";
+import CategoryPicker from "../SourcePicker";
 import ModelChoiceSelect, { FinalEffortSelect, realModel } from "../ModelChoice";
 
 /** The team: the Lead Analyst and the specialists it consults (stored as "roles" in the database). */
@@ -15,7 +15,7 @@ export default function Team() {
       groups={[{ key: "lead", label: "Lead Analyst", match: (r) => !!r.is_lead },
                { key: "specialists", label: "Specialists", match: (r) => !r.is_lead }]}
       blank={{ slug: "", name: "", description: "", is_lead: false, model_tool_id: models[0]?.id ?? null,
-               system_prompt: "", tool_ids: [], max_iterations: 12, effort: null, run_after_team: false, enabled: true }}>
+               system_prompt: "", categories: [], max_iterations: 12, effort: null, run_after_team: false, enabled: true }}>
       {(r, set) => (
         <>
           <Field label="Name" value={r.name} onChange={(name) => set({ name })} />
@@ -43,9 +43,9 @@ export default function Team() {
                                value={r.final_effort ?? null} onChange={(final_effort) => set({ final_effort })} />
           )}
           <Field label="System prompt" value={r.system_prompt} onChange={(system_prompt) => set({ system_prompt })} multiline rows={8} />
-          <label>Data sources it can use</label>
-          <SourcePicker value={r.tool_ids} onChange={(tool_ids) => set({ tool_ids })}
-                        hint="sources that aren't ready are skipped" />
+          <label>Data categories it can use</label>
+          <CategoryPicker value={r.categories ?? []} onChange={(categories) => set({ categories })}
+                          hint="sources that aren't ready are skipped" />
           <label>Max tool-use iterations per run</label>
           <input type="number" value={r.max_iterations} onChange={(e) => set({ max_iterations: Number(e.target.value) })} />
           <Toggle label="Lead Analyst (only one member should be the Lead)" value={r.is_lead} onChange={(is_lead) => set({ is_lead })} />

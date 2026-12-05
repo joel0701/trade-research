@@ -107,7 +107,7 @@ Use a scanner to find candidates, and a skill to reason about them.
 | **Purpose** | Surfaces tickers that match rules or filters: price action, volume, options metrics | Packages repeatable reasoning or a research workflow (evaluate setups, compare candidates, format research) for the AI team to run on demand |
 | **How it runs here** | IBKR's market scanners (via IB Gateway) or the rule engine over Yahoo data. **No AI model runs and nothing is charged**; you get a results table and suggested questions | The Lead Analyst runs the skill's prompt with the **skill's model**, consulting specialists and data sources as needed. Its answer ends with suggested next steps |
 | **Speed & data** | Fast, mechanical filtering across a large universe of stocks | Slower; depends on the model and the connected data sources. Better at context, synthesis and multi-step logic than raw filtering |
-| **Customization** | Predefined scan types, filters and JSON rules (Scanners page) | A natural-language prompt template with fields, a model, and optionally the data sources it may use (Skills page) |
+| **Customization** | Predefined scan types, filters and JSON rules (Scanners page) | A natural-language prompt template with fields, a model, and optionally the data categories it may use (Skills page) |
 | **Cost & control** | Free; only surfaces matches. It never acts on its own | Costs whatever its model costs. Can call tools and consult specialists, within the app's guardrails: data access is read-only and order placement is always blocked |
 
 **Using them together:**
@@ -125,12 +125,12 @@ Use a scanner to find candidates, and a skill to reason about them.
 | Screen | What it controls |
 |---|---|
 | **Tools** | Models (model id, effort levels offered, max tokens, refusal fallbacks), built-in Python functions, Claude web search/fetch, MCP servers |
-| **Team** (Profile menu) | The Lead Analyst and the specialists: each one's model, system prompt, data sources, iteration limit; which one is the Lead |
+| **Team** (Profile menu) | The Lead Analyst and the specialists: each one's model, system prompt, data categories, iteration limit; which one is the Lead |
 | **Tools → Stock lists** | Named ticker lists: S&P 500 (SPY), Nasdaq-100 (QQQ), Dow 30 (DIA), Dow Jones U.S. Dividend 100 (SCHD) built in, or your own. Main source: the ETF's official holdings file (CSV, Excel or HTML); backup: a Wikipedia table. **Find source** finds and verifies both from the ETF symbol (cheapest Claude model with web search for the ETF file; free Wikipedia search for the backup). Refresh schedule per list (daily/weekly/monthly/manual); refreshed only when used and due, with no AI cost. The Lead's stock list tool lets questions and skills use them |
 | **Trash** (profile menu) | Sessions deleted in Research go here (also the trash icon in the header). Review a session's conversation, restore it, or delete it permanently; search titles and text, filter by days since deleted or last active, and bulk restore or delete. Shows about how much of the database Trash uses, and a **Compact database** button when deleted data leaves unused space in the file |
 | **Header memory chip** | RAM the app uses right now (backend, helpers it started, the frontend dev server), refreshed every 10 seconds; click for the breakdown, including this browser tab's JavaScript memory in Chrome/Edge |
 | **Usage** (profile menu) | Every Research session (prompt, skill or scanner): created, last response, estimated cost and model ("Multiple" with a per-model cost tooltip). Filter, sort and export CSV. Rows are kept when a session goes to Trash or is deleted permanently |
-| **Skills** | Prompt templates with parameters, e.g. `{ticker}` (a parameter with `"options": [...]` is a dropdown when you run it, with an optional `"help"` line); optional data sources; the model the skill runs with. **Overview** tab: inputs, model and a **Summary** of the approach (data, method, criteria, weighting) and the output, drafted by Save as skill or generated on request (optionally from a Research conversation); **Config** tab: the settings |
+| **Skills** | Prompt templates with parameters, e.g. `{ticker}` (a parameter with `"options": [...]` is a dropdown when you run it, with an optional `"help"` line); optional data categories; the model the skill runs with. **Overview** tab: inputs, model and a **Summary** of the approach (data, method, criteria, weighting) and the output, drafted by Save as skill or generated on request (optionally from a Research conversation); **Config** tab: the settings |
 | **Scanners** | Rule-based (a stock list such as the S&P 500, plus extra tickers, or a custom list; + rules) or IBKR market scanner (one built in for each of IBKR's 16 scan types) (scan type, market, price/volume/market-cap filters, optional rules); sort. A run only scans and shows the results (no AI model, no cost); you then ask about them. **Overview** tab: run inputs and defaults, skills built on it, and a generated or written **Summary**; **Config** tab: the settings |
 
 **Scanners only scan.** Running one shows the results table, with suggested questions about the
@@ -149,7 +149,7 @@ suggestion appears as grey text in the empty box: press Tab to use it. Each sugg
 shows an estimated token count and cost (see app/estimate.py): the median of recent questions with the
 same Lead model, plus the chat's length per Lead call, scaled for broader questions; hover for the range.
 
-**A skill's model** (and its data sources) apply to the skill's own run only, so a
+**A skill's model** (and its data categories) apply to the skill's own run only, so a
 cheaper model such as Sonnet can handle steps that need little reasoning. Follow-up questions in
 the session use the Research default (the Lead Analyst's model) and the full team. If you pick a
 model in the Research box before running a skill, that model runs the skill and stays the session's
@@ -252,9 +252,24 @@ suit specialists best on a laptop.
 **Tools → Connections** holds how to reach each provider (endpoint and the name of the `.env`
 variable with its key). **Tools → Data sources** lists what each connection provides, grouped by
 category: real-time quotes, price history, option chains, fundamentals, SEC filings, insider trading,
-dark pool, news, web search, brokerage, screening. One connection can serve several sources: the
+dark pool, news, web search, brokerage, Scanners. One connection can serve several sources: the
 IB Gateway connection backs *IBKR quote*, *price bars*, *option chain*, *scanner* and
 *account (read-only)*, and sources on one MCP connection share one session.
+
+**Data categories.** Team members and skills pick **data categories**, not sources (Team → *Data
+categories it can use*; Skills → Config → *Data categories*). Each category is defined at the top of
+**Tools → Data sources**: its name (renamable) and the connections that supply it, each switched on or
+off (e.g. off for an expired subscription), in **priority order**. Open a connection to tick which of its
+sources belong to the category, or add another connection. At run time a member gets, for each of its
+categories, the sources of the switched-on connections in that order, and is told to use the first
+that has the data and fall back to the next only if it fails or lacks it; a connection that isn't
+ready (no key, gateway not running) is skipped, so the next takes over. Example: put Interactive
+Brokers above Yahoo Finance in Price history to prefer IBKR bars. See `backend/app/data_categories.py`.
+
+**Scanners** is a category too: each scanner picks individual sources from it (Scanners → Config →
+*Data sources*): rule-based scans need Yahoo technical snapshot (daily prices) and, when scanning a
+list, Stock lists; IBKR scans need the IBKR scanner (Yahoo adds indicator columns). A scan stops with
+a clear message if a source it needs isn't picked or is switched off in the category.
 
 Built in: Yahoo Finance (free, delayed), DuckDuckGo, Claude web search/fetch, and **SEC EDGAR**
 (free): recent filings, reading a filing's text, and Form 4 insider trades. EDGAR needs
@@ -273,8 +288,8 @@ icon on the connection and on every data source it serves.
 
 Each data source has **Notes**: what it supports and its limits (e.g. FINRA short volume's fixed
 60-trading-day lookback). Agents see the notes with the tool, and skills and scanners that use a
-source get its notes as a **Data notes** callout in their prompt. A skill can name the data sources
-it uses (Skills → *Data sources this skill uses*); its sessions then use only those. Don't add a
+source get its notes as a **Data notes** callout in their prompt. A skill can name the data categories
+it uses (Skills → *Data categories*); its run then uses only those categories' sources. Don't add a
 skill field for something a source fixes; put it in the source's notes instead.
 
 Sources that aren't set up are marked in Tools and Team. **Before a question runs**, the app
@@ -282,7 +297,7 @@ checks every source assigned to the active team members; if any are unavailable 
 asks in the chat whether to continue, grouped by cause, with the impact: *high* when a specialist has no
 other working source for that kind of data, *low* when another source covers it. You can continue,
 continue without being asked again in that session (until the set of unavailable sources changes),
-or cancel. Sources you've disabled yourself aren't reported. A skill that names its data sources uses only those for its own run (and only those are
+or cancel. Sources you've disabled yourself aren't reported. A skill that names data categories uses only their sources for its own run (and only those are
 checked). A scanner's settings cover only the scan; its results
 are then analysed, and follow-up questions answered, like any research question, with the full team.
 **Order placement is always blocked**: any MCP tool that places, changes or cancels orders, or

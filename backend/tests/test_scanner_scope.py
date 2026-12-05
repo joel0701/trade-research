@@ -32,7 +32,8 @@ def test_scanner_session_questions_use_full_team_and_preflight_like_research(mon
     monkeypatch.setattr(loop, "client", lambda: fake)
     with TestClient(app) as c:
         sc = next(s for s in c.get("/api/screeners").json() if s["slug"] == "ibkr_top_gainers")
-        assert "tool_ids" not in sc  # a scanner configures only the scan
+        t = ids(c)
+        assert sc["tool_ids"] == [t["ibkr_gw_scanner"], t["technical_snapshot"]]  # what the scan uses
         r = c.post(f"/api/screeners/{sc['id']}/run").json()
         chat = c.get(f"/api/sessions/{r['session_id']}").json()
         assert chat["tool_scope"] is None and fake.calls == []  # results only: nothing ran yet
@@ -75,24 +76,26 @@ def test_scope_limits_team_and_gives_unheld_sources_to_lead(monkeypatch):
     monkeypatch.setattr(python_tools.PYTHON_TOOLS["technical_snapshot"], "fn", fake_snapshot)
     with TestClient(app) as c:
         t = ids(c)
-        # technical_snapshot is held by the Technical Analyst; finra_ats_weekly by nobody else here -> Lead.
+        # technical_snapshot comes with Price history and Scanners; FINRA ATS (Dark pool) with nobody's here -> Lead.
         tech = next(r for r in c.get("/api/team").json() if r["slug"] == "technical_analyst")
-        c.put(f"/api/team/{tech['id']}", json={"tool_ids": [x for x in tech["tool_ids"] if x != t["finra_ats_weekly"]]})
+        c.put(f"/api/team/{tech['id']}", json={"categories": ["price_history"]})
         try:
             sid = c.post("/api/sessions", json={}).json()["id"]
             c.patch(f"/api/sessions/{sid}", json={"tool_scope": [t["technical_snapshot"], t["finra_ats_weekly"]]})
             assert events(c, sid, {"text": "How does NVDA look?"})[-1]["type"] == "done"
             lead_call = next(k for k in fake.calls if "Your team" in k["system"])
             tool_names = {d["name"] for d in lead_call["tools"]}
-            # Only specialists holding a scoped source (both hold Yahoo technical snapshot); FINRA ATS -> Lead.
-            assert tool_names - {"read_more"} == {"consult_technical_analyst", "consult_strategy_optimizer", "finra_ats_weekly"}
+            # Only specialists holding a scoped source (via Price history or Scanners); FINRA ATS -> Lead.
+            assert tool_names - {"read_more"} == {"consult_technical_analyst", "consult_strategy_optimizer",
+                                                  "consult_sector_mapper", "technical_snapshot", "finra_ats_weekly"}
             assert "limited to these data sources" in lead_call["system"]
             spec_call = next(k for k in fake.calls if k["model"] == "claude-sonnet-5-5")
             assert {d["name"] for d in spec_call["tools"]} - {"read_more"} == {"technical_snapshot"}
             # Role settings themselves are untouched.
-            assert next(r for r in c.get("/api/team").json() if r["slug"] == "technical_analyst")["tool_ids"]
+            assert next(r for r in c.get("/api/team").json() if r["slug"] == "technical_analyst")["categories"] \
+                == ["price_history"]
         finally:
-            c.put(f"/api/team/{tech['id']}", json={"tool_ids": tech["tool_ids"]})
+            c.put(f"/api/team/{tech['id']}", json={"categories": tech["categories"]})
 
 
 def test_edgar_is_configured_in_env_only(monkeypatch):

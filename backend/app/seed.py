@@ -641,6 +641,47 @@ def ensure_lead_final_effort(db: Session) -> None:
     db.commit()
 
 
+def ensure_data_categories(db: Session) -> None:
+    """Keep the data categories in step with the sources; once, move team members and skills from
+    picked sources to the categories of those sources, and give scanners their sources."""
+    from app.data_categories import SCANNERS, default_scanner_sources, sync
+    from app.models import Screener
+
+    if "data_categories" not in dismissed(db, "migration"):
+        tools = {t.id: t for t in db.exec(select(Tool)).all()}
+        by_slug = {t.slug: t for t in tools.values()}
+        snap = by_slug.get("technical_snapshot")
+        if snap is not None and SCANNERS not in (snap.capabilities or []):  # rule scans run on its daily bars
+            snap.capabilities = [*(snap.capabilities or []), SCANNERS]
+            db.add(snap)
+
+        def cats_of(ids: list[int]) -> list[str]:
+            out: list[str] = []
+            for i in ids or []:
+                t = tools.get(i)
+                for c in ((t.capabilities or ["other"]) if t is not None and t.kind != "model" else []):
+                    if c not in out:
+                        out.append(c)
+            return out
+
+        for role in db.exec(select(Role)).all():
+            if not role.categories:
+                role.categories = cats_of(role.tool_ids)
+                db.add(role)
+        for sk in db.exec(select(Skill)).all():
+            if not sk.categories:
+                sk.categories = cats_of(sk.tool_ids)
+                db.add(sk)
+        db.flush()  # technical_snapshot's new category, before scanners pick it
+        for scr in db.exec(select(Screener)).all():
+            if not scr.tool_ids:
+                scr.tool_ids = default_scanner_sources(db, scr.source, scr.universe_index)
+                db.add(scr)
+        db.add(DismissedDefault(kind="migration", slug="data_categories"))
+        db.commit()
+    sync(db)
+
+
 # Built-in models whose vendor retired them: slug -> old model id. A database still on the old id
 # gets the current built-in (name, model id, prices); a model id you changed yourself is left alone.
 RETIRED_MODELS = {"gemini_pro": "gemini-2.5-pro", "gemini_flash": "gemini-2.5-flash"}
@@ -725,7 +766,9 @@ def ensure_scanners(db: Session) -> None:
     gone = dismissed(db, "screener")
     for spec in IBKR_SCANNERS:
         if spec["slug"] not in existing and spec["slug"] not in gone:
-            sc = Screener(universe=[], rules={}, **spec)
+            from app.data_categories import default_scanner_sources
+            sc = Screener(universe=[], rules={}, **spec,
+                          tool_ids=default_scanner_sources(db, spec.get("source", "rules"), spec.get("universe_index")))
             db.add(sc)
             existing[sc.slug] = sc
     # Skill sessions too: a skill's sources now apply to its own run only, not to follow-ups.
@@ -868,6 +911,7 @@ def seed(db: Session) -> None:
         ensure_cache_settings(db)
         ensure_model_choices(db)
         ensure_lead_final_effort(db)
+        ensure_data_categories(db)
         return
     db.add_all(TOOLS)
     db.commit()
@@ -888,3 +932,4 @@ def seed(db: Session) -> None:
     ensure_cache_settings(db)
     ensure_model_choices(db)
     ensure_lead_final_effort(db)
+    ensure_data_categories(db)

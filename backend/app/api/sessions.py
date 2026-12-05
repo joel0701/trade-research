@@ -338,11 +338,15 @@ async def skill_draft(session_id: int, db: Session = Depends(get_session)) -> di
         draft = await draft_skill(db, convo)
     except DraftError as e:
         raise HTTPException(422, str(e)) from e
-    # Pre-select the data sources this conversation actually used (their notes come with them).
+    # Pre-select the data categories of the sources this conversation actually used.
     used = {tc["name"] for r in db.exec(select(Run).where(Run.session_id == session_id)).all()
             for tc in (r.tool_calls or [])}
     tools = db.exec(select(Tool).where(Tool.kind != "model")).all()
-    draft["tool_ids"] = [t.id for t in tools if t.slug in used]
+    cats: list[str] = []
+    for t in tools:
+        if t.slug in used:
+            cats += [c for c in (t.capabilities or ["other"]) if c not in cats]
+    draft["categories"] = cats
     draft["source_session_id"] = session_id  # kept with the skill: its summary can draw on this conversation
     return draft
 

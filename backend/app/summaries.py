@@ -34,6 +34,16 @@ def _sources(db: Session, ids: list[int]) -> list[dict[str, str]]:
     return [{"name": t.name, "notes": t.notes} for t in db.exec(select(Tool).where(Tool.id.in_(ids))).all()]
 
 
+def _categories(db: Session, cats: list[str]) -> list[dict[str, Any]]:
+    """The skill's data categories with their sources in priority order (and the sources' notes)."""
+    if not cats:
+        return []
+    from app.data_categories import Resolver
+
+    return [{"category": cat.label, "sources_in_priority_order": [{"name": t.name, "notes": t.notes} for t in ts]}
+            for cat, ts in Resolver(db).resolve(cats)]
+
+
 def _model_name(db: Session, model_id: int | None) -> str:
     t = db.get(Tool, model_id) if model_id else None
     return t.name if t else "the Research default model"
@@ -50,7 +60,7 @@ def skill_context(db: Session, skill: Skill) -> str:
     sc = db.get(Screener, skill.screener_id) if skill.screener_id else None
     config = {"name": skill.name, "description": skill.description, "prompt_template": skill.prompt_template,
               "inputs_asked_for_when_run": skill.params, "model": _model_name(db, skill.lead_model_tool_id),
-              "data_sources": _sources(db, skill.tool_ids) or "the full team's data sources",
+              "data_categories": _categories(db, skill.categories) or "the full team's data categories",
               "runs_on_scanner_results": _scanner_config(db, sc) if sc else None}
     return json.dumps(config, indent=2, default=str)
 

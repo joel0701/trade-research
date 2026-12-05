@@ -9,14 +9,17 @@ from typing import Any
 
 from sqlmodel import Session, select
 
-from app.catalog import CAPABILITIES
 from app.models import Connection, Role, Tool
 from app.tools.registry import availability
 
 
 def unavailable_report(db: Session, scope: list[int] | None = None) -> dict[str, Any] | None:
     """scope: limit the check to these sources (a scanner session's), as the run itself will."""
-    roles = db.exec(select(Role).where(Role.enabled == True)).all()  # noqa: E712
+    from app.data_categories import Resolver, with_sources
+
+    resolver = Resolver(db)
+    # Each member's sources come from its data categories (enabled connections, in order).
+    roles = [with_sources(r, resolver) for r in db.exec(select(Role).where(Role.enabled == True)).all()]  # noqa: E712
     tools = {t.id: t for t in db.exec(select(Tool)).all()}
     conns = {c.id: c for c in db.exec(select(Connection)).all()}
     status: dict[int, tuple[bool, str | None]] = {}  # each source checked once (some checks touch the network)
@@ -49,9 +52,9 @@ def unavailable_report(db: Session, scope: list[int] | None = None) -> dict[str,
             gaps = [c for c, alts in covered.items() if not alts]
             items.append({
                 "role": role.name, "role_slug": role.slug, "tool": t.name, "tool_id": t.id, "reason": st[1],
-                "categories": [CAPABILITIES.get(c, {"label": c})["label"] for c in cats],
+                "categories": [resolver.label(c) for c in cats],
                 "impact": "high" if gaps else "low",
-                "gaps": [CAPABILITIES.get(c, {"label": c})["label"] for c in gaps],
+                "gaps": [resolver.label(c) for c in gaps],
                 "covered_by": sorted({name for alts in covered.values() for name in alts}),
             })
     if not items:

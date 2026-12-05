@@ -4,8 +4,7 @@ import { api, Json } from "../api";
 import { Field, JsonField, Toggle, useCrud } from "../admin";
 import { Dialog, errorText, Section, TwoPane, useDraft } from "../TwoPane";
 import { Gear, Radar } from "../icons";
-import { useSources } from "../SourcePicker";
-import { PricingIcon } from "../Pricing";
+import { ScannerSources } from "../SourcePicker";
 import SummaryCard, { DetailTabs, useDetailTab } from "../SummaryCard";
 
 type Option = { code: string; label: string };
@@ -73,38 +72,6 @@ function ScannerOverview({ scanner, codes, locations, universes, skills, onSaveS
       </div>
       <SummaryCard kind="scanner" item={scanner} onSave={onSaveSummary} />
     </div>
-  );
-}
-
-/** What the scan itself uses. After the results, the Lead analyses them like any research question. */
-function ScanData({ source }: { source: string }) {
-  const { tools, status } = useSources();
-  const bySlug = (slug: string) => tools.find((t) => t.slug === slug);
-  const item = (slug: string, role: string) => {
-    const t = bySlug(slug);
-    if (!t) return null;
-    const st = status[t.id];
-    return (
-      <li key={slug} title={t.notes ?? ""}>
-        <span className={`dot ${st?.available ? "ok" : "off"}`} /><PricingIcon pricing={st?.pricing} />
-        <strong>{t.name}</strong> <span className="muted small">· {role}{st && !st.available ? ` · ${st.reason}` : ""}</span>
-      </li>
-    );
-  };
-  return (
-    <>
-      <label>Scan data</label>
-      <ul className="plain scan-data">
-        {source === "ibkr"
-          ? [item("ibkr_gw_scanner", "runs the scan"), item("technical_snapshot", "adds indicator columns (RSI, moving averages…) used by rules and sorting")]
-          : [item("technical_snapshot", "daily bars for each ticker; indicators computed here")]}
-      </ul>
-      <p className="muted small">
-        Running a scanner only scans and shows the results: no AI model runs and nothing is charged. Ask about the
-        results afterwards (with the Research default and the full team), or build a skill on this scanner to have
-        the Lead evaluate the results automatically.
-      </p>
-    </>
   );
 }
 
@@ -275,7 +242,7 @@ export default function Scanners() {
                    value={s.sort_by ?? ""} onChange={(v) => set({ sort_by: v || null })} />
             <label>Max results</label>
             <input type="number" value={s.limit} onChange={(e) => set({ limit: Number(e.target.value) })} />
-            <ScanData source={s.source} />
+            <ScannerSources source={s.source ?? "rules"} value={s.tool_ids ?? []} onChange={(tool_ids) => set({ tool_ids })} />
             </Section>
             <div className="cfg-actions">
               {crud.error && <p className="error">{crud.error}</p>}

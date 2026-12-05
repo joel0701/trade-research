@@ -129,14 +129,17 @@ async def run_skill(skill_id: int, body: SkillRun, db: Session = Depends(get_ses
     scr = db.get(Screener, skill.screener_id) if skill.screener_id else None
     if skill.screener_id and scr is None:
         raise HTTPException(422, "This skill's scanner was deleted. Pick another scanner or none in Skills.")
-    notes = data_notes(db, skill.tool_ids)
+    # The skill's data categories (none: the full team's), as sources in priority order, for its run only.
+    from app.data_categories import Resolver
+    scope = Resolver(db).tool_ids(skill.categories) if skill.categories else []
+    notes = data_notes(db, scope)
     if scr is None:
         # The skill's model answers the skill's prompt; follow-up questions use the Research default.
         chat = ChatSession(title=f"{skill.name}: {label}".strip(": "), origin=f"skill:{skill.id}",
                            next_turn_model_tool_id=model_id, lead_model_tool_id=body.lead_model_tool_id,
                            lead_effort=run_effort if body.lead_model_tool_id else None,
                            next_turn_effort=run_effort,  # for the skill's run only
-                           next_turn_tool_scope=list(skill.tool_ids) or None)  # for the skill's run only
+                           next_turn_tool_scope=scope or None)  # for the skill's run only
         db.add(chat)
         db.commit()
         db.refresh(chat)
@@ -150,7 +153,7 @@ async def run_skill(skill_id: int, body: SkillRun, db: Session = Depends(get_ses
                        next_turn_model_tool_id=model_id, lead_model_tool_id=body.lead_model_tool_id,
                        lead_effort=run_effort if body.lead_model_tool_id else None,
                        next_turn_effort=run_effort,  # for the skill's run only
-                       next_turn_tool_scope=list(skill.tool_ids) or None)
+                       next_turn_tool_scope=scope or None)
     db.add(chat)
     db.commit()
     db.refresh(chat)
@@ -226,12 +229,45 @@ def scanner_options() -> dict[str, Any]:
             "locations": [{"code": k, "label": v} for k, v in LOCATIONS.items()]}
 
 
+# What each kind of scan needs from the Scanners data category (source slug -> what it does).
+SCAN_NEEDS = {"rules": {"technical_snapshot": "daily prices for each ticker"},
+              "ibkr": {"ibkr_gw_scanner": "the IBKR market scan"}}
+
+
+def scanner_sources(scr: Screener) -> set[str]:
+    """Slugs of the sources this scanner may use: picked on the scanner, and enabled in the Scanners
+    category (connection switched on there, source and connection enabled)."""
+    from app.data_categories import SCANNERS, Resolver
+    from app.db import engine
+
+    with Session(engine) as db:
+        allowed = {t.id: t.slug for _, ts in Resolver(db).resolve([SCANNERS]) for t in ts}
+    return {allowed[i] for i in scr.tool_ids or [] if i in allowed}
+
+
+def check_scanner_sources(scr: Screener, uses_list: bool = False) -> set[str]:
+    """Stops the run with a clear message if the scan needs a source that isn't picked or is switched off."""
+    have = scanner_sources(scr)
+    need = dict(SCAN_NEEDS["ibkr" if scr.source == "ibkr" else "rules"])
+    if uses_list:
+        need["stock_list"] = "the stock list it scans"
+    missing = [what for slug, what in need.items() if slug not in have]
+    if missing:
+        raise HTTPException(422, f"Scanner {scr.name} can't run: it needs a source for {' and '.join(missing)}. "
+                                 "Pick one under the scanner's Data sources, and check it's switched on in "
+                                 "Tools → Data sources → Scanners.")
+    return have
+
+
 async def scan(scr: Screener, params: dict[str, Any], universe: list[str],
                universe_lines: list[str] | None = None, note: str | None = None) -> tuple[list[str], str, str, list[dict]]:
     """Run a scanner's scan (no LLM). Returns (settings lines, results text, label, rows)."""
+    have = check_scanner_sources(scr, uses_list=any(line.startswith("Universe:") for line in universe_lines or []))
     if scr.source == "ibkr":
         try:
-            rows = await run_ibkr_scanner(params, scr.rules, scr.sort_by, scr.limit)
+            # Indicator columns come from the daily-prices source, if it's picked.
+            no_indicators = (lambda tickers: {}) if "technical_snapshot" not in have else None
+            rows = await run_ibkr_scanner(params, scr.rules, scr.sort_by, scr.limit, fetch=no_indicators)
         except GatewayError as e:
             raise HTTPException(503, str(e)) from e
         except Exception as e:  # e.g. an invalid scan code

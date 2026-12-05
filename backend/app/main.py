@@ -7,12 +7,11 @@ from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session, select
 
-from app.api import launch, local_models, profile, sessions, system, trash, usage
+from app.api import data_categories, launch, local_models, profile, sessions, system, trash, usage
 from app.agents.orchestrator import mark_interrupted_runs
 from app.api.crud import crud_router
 from app.config import CORS_ORIGINS
 from app.db import engine, init_db
-from app.catalog import CAPABILITIES
 from app.models import Connection, Role, Screener, Skill, StockList, Tool
 from app.tools.registry import availability
 from app.seed import seed
@@ -70,6 +69,7 @@ app.include_router(usage.router, prefix="/api")
 app.include_router(launch.router, prefix="/api")
 app.include_router(profile.router, prefix="/api")
 app.include_router(local_models.router, prefix="/api")
+app.include_router(data_categories.router, prefix="/api")
 
 
 class ClientLog(BaseModel):
@@ -201,8 +201,12 @@ def models() -> list[dict]:
 
 @app.get("/api/capabilities")
 def capabilities() -> list[dict]:
-    """Data categories, in display order."""
-    return [{"slug": k, **v} for k, v in CAPABILITIES.items()]
+    """Data categories, in display order, with their names as set in Tools → Data sources."""
+    from app.data_categories import categories, sync
+
+    with Session(engine) as db:
+        sync(db)
+        return [{"slug": c.slug, "label": c.label, "hint": c.hint} for c in categories(db)]
 
 
 @app.get("/api/tools-status")

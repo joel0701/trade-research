@@ -141,9 +141,9 @@
   <table>
     <tr><th>Part</th><th>What it is</th><th>Where</th></tr>
     <tr><td><b>Research</b></td><td>Chat sessions with the Lead Analyst and the team.</td><td>Research tab</td></tr>
-    <tr><td><b>Skills</b></td><td>Reusable prompts with fields (e.g. <code>{ticker}</code>), a model and optionally a scanner and data sources.</td><td>Skills tab</td></tr>
+    <tr><td><b>Skills</b></td><td>Reusable prompts with fields (e.g. <code>{ticker}</code>), a model and optionally a scanner and data categories.</td><td>Skills tab</td></tr>
     <tr><td><b>Scanners</b></td><td>Rule-based or IBKR market scans that return a results table. No AI model runs.</td><td>Scanners tab</td></tr>
-    <tr><td><b>Team</b></td><td>The Lead Analyst and the specialists: model, instructions, data sources.</td><td>Profile menu → Team</td></tr>
+    <tr><td><b>Team</b></td><td>The Lead Analyst and the specialists: model, instructions, data categories.</td><td>Profile menu → Team</td></tr>
     <tr><td><b>Tools</b></td><td>Data sources, connections and models.</td><td>Profile menu → Tools</td></tr>
     <tr><td><b>Settings</b></td><td>Your name, photo, time zone, clock and theme.</td><td>Profile menu → Profile &amp; settings</td></tr>
   </table>
@@ -244,13 +244,13 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <tr><td><span class="tag t-amber">Scanner input</span></td><td>Built on a scanner (optional)</td><td>Runs that scan first (no AI), then the prompt evaluates the results.</td></tr>
     <tr><td><span class="tag t-purple">Prompt</span></td><td>Prompt template; fields</td><td>Text with <code>{field}</code> placeholders. Each field (<code>name</code>, <code>label</code>, <code>default</code>) is asked for when you run it; values appear in bold in the run card.</td></tr>
     <tr><td><span class="tag t-green">Model</span></td><td>Model and effort the skill runs with</td><td>Answers the skill's prompt only. Follow-up questions use the Research default. Pick a model at the effort level that suits the job: e.g. Low for a quick lookup, High or above for a multi-step analysis. Specialists keep their own. See <a href="#effort">Effort</a>.</td></tr>
-    <tr><td><span class="tag t-teal">Data sources</span></td><td>Sources this skill uses (optional)</td><td>Limits the skill's run to these sources (none = full team). Their <i>notes</i> are added to the prompt as a "Data notes" callout. Follow-ups use the full team.</td></tr>
+    <tr><td><span class="tag t-teal">Data categories</span></td><td>Categories this skill uses (optional)</td><td>Limits the skill's run to these categories' sources, in each category's priority order (none = full team). The sources' <i>notes</i> are added to the prompt as a "Data notes" callout. Follow-ups use the full team. See <a href="#data-categories">Data categories</a>.</td></tr>
   </table>
   <h3>Running a skill</h3>
   <div class="flow"><span class="t-green">Scan (if built on a scanner, no AI)</span><i>→</i><span class="t-blue">Skill's prompt, skill's model</span><i>→</i><span class="t-purple">Follow-ups, Research default</span></div>
   <p>The run dialog asks for the fields, lets you pick a different model for this run, and shows the data notes and stages.</p>
   <h3>Save as skill</h3>
-  <p>Under any answer, <b>Save as skill</b> drafts a skill from the conversation (prompt, fields, and the data sources the conversation used). Review and edit it before saving.</p>
+  <p>Under any answer, <b>Save as skill</b> drafts a skill from the conversation (prompt, fields, and the categories of the data sources the conversation used). Review and edit it before saving.</p>
   <div class="note">Don't add fields for things a data source fixes (e.g. a lookback window the source can't change). Put those limits in the source's notes instead.</div>
 </section>
 
@@ -297,7 +297,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <tr><td><b>Purpose</b></td><td>Surfaces tickers matching rules or filters (price action, volume, options metrics).</td><td>Packages repeatable reasoning or a research workflow for the AI team.</td></tr>
     <tr><td><b>How it runs</b></td><td>IBKR scanner or the rule engine. No AI model, no cost.</td><td>The Lead runs the prompt with the skill's model, consulting specialists as needed.</td></tr>
     <tr><td><b>Speed &amp; data</b></td><td>Fast, mechanical filtering over many stocks.</td><td>Slower; better at context, synthesis and multi-step logic.</td></tr>
-    <tr><td><b>Customization</b></td><td>Scan types, filters and JSON rules.</td><td>Natural-language prompt with fields, a model, optional data sources.</td></tr>
+    <tr><td><b>Customization</b></td><td>Scan types, filters and JSON rules.</td><td>Natural-language prompt with fields, a model, optional data categories.</td></tr>
     <tr><td><b>Cost &amp; control</b></td><td>Free; only surfaces matches.</td><td>Costs what its model costs; calls tools within the app's guardrails (read-only data, no orders).</td></tr>
   </table></div>
   <h3>Using them together</h3>
@@ -310,7 +310,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 
 <section id="team">
   <h2>Team (Lead &amp; specialists)</h2>
-  <p>Profile menu → <b>Team</b>. The list shows the <b>Lead Analyst</b> first, then the <b>Specialists</b>. Each member has a <b>model and effort</b> (one choice, e.g. "Sonnet 5.5 · Low"; see <a href="#effort">Effort</a>; the Lead also has a <a href="#final-effort">final analysis effort</a>), a system prompt (instructions), data sources, an iteration limit, and an enabled switch. Exactly one member is the Lead Analyst.</p>
+  <p>Profile menu → <b>Team</b>. The list shows the <b>Lead Analyst</b> first, then the <b>Specialists</b>. Each member has a <b>model and effort</b> (one choice, e.g. "Sonnet 5.5 · Low"; see <a href="#effort">Effort</a>; the Lead also has a <a href="#final-effort">final analysis effort</a>), a system prompt (instructions), the <a href="#data-categories">data categories</a> it can use, an iteration limit, and an enabled switch. Exactly one member is the Lead Analyst.</p>
   <div class="wrap"><table>
     <tr><th>Member</th><th>Default model</th><th>Focus</th><th>Default sources</th></tr>
     <tr><td><b>Lead Analyst</b></td><td>Opus</td><td>Plans, consults specialists, weighs findings, writes the answer.</td><td>Consults the team</td></tr>
@@ -407,8 +407,16 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 <section id="data-sources">
   <h2>Data sources &amp; connections</h2>
   <p>Profile menu → <b>Tools</b>. A <b>connection</b> is how to reach a provider (endpoint, key variable, cost type). A <b>data source</b> is what a connection provides; one connection can serve several sources.</p>
-  <h3>Categories</h3>
-  <p>Real-time quotes · Price history · Option chains · Fundamentals · SEC filings · Insider trading · Dark pool · News &amp; sentiment · Web search · Brokerage · Screening · Other.</p>
+  <h3 id="data-categories">Data categories</h3>
+  <p>Real-time quotes · Price history · Option chains · Fundamentals · SEC filings · Insider trading · Dark pool · News &amp; sentiment · Web search · Brokerage · Scanners · Other.</p>
+  <p>Team members and skills pick <b>data categories</b>, not individual sources. Each category is defined at the top of Tools → <b>Data sources</b>:</p>
+  <ul>
+    <li><b>Name and description</b>: rename any category; the new name shows everywhere.</li>
+    <li><b>Connections</b>: the providers that supply it, in <b>priority order</b> (▲ ▼ to move). Untick one to switch it off for this category, e.g. an expired subscription.</li>
+    <li><b>Sources</b>: under each connection, tick which of its data sources belong to the category (this saves right away). <b>Add a connection…</b> brings in another provider's sources.</li>
+  </ul>
+  <p>At run time each member gets its categories' sources from the switched-on connections, in that order, and is told to use the first one that has the data, falling back to the next only if it fails or lacks it. A connection that isn't ready (no key, IB Gateway not running) is skipped, so the next one takes over. Example: move Interactive Brokers above Yahoo Finance in Price history to prefer IBKR's bars.</p>
+  <p><b>Scanners</b> is a category too, but each scanner picks individual sources from it (Scanners → Config → <b>Data sources</b>): rule-based scans need Yahoo technical snapshot (daily prices) and, when scanning a stock list, Stock lists; IBKR scans need the IBKR scanner, with Yahoo adding indicator columns. A scan stops with a clear message if a source it needs isn't picked or is switched off in the category.</p>
   <h3>Built-in providers</h3>
   <table>
     <tr><th>Provider</th><th>Cost</th><th>Provides</th></tr>
@@ -424,7 +432,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
   <h3>Settings</h3>
   <ul>
     <li><b>Connection:</b> name, kind (<code>mcp</code>, <code>http</code>, <code>tws</code>, <code>none</code>), config, key variable name (the value stays in <code>.env</code>), <b>cost</b> (free / free with account / paid plan; shown as an icon on the connection and its sources), enabled.</li>
-    <li><b>Data source:</b> name, categories, connection, kind (<code>python</code>, <code>claude_server_tool</code>, <code>mcp_server</code>), description, config, <b>notes</b>, enabled.</li>
+    <li><b>Data source:</b> name, categories (also set from the category, see above), connection, kind (<code>python</code>, <code>claude_server_tool</code>, <code>mcp_server</code>), description, config, <b>notes</b>, enabled.</li>
     <li><b>Notes</b> describe what a source supports and its limits (e.g. FINRA's fixed lookback). Agents see them with the tool, and skills that use the source get them as a "Data notes" callout.</li>
   </ul>
   <h3>Adding a vendor</h3>
@@ -536,7 +544,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
   <ol>
     <li><b>Checks:</b> the unavailable-sources check (held for your decision if needed).</li>
     <li><b>Model:</b> a one-time model for this turn if set (a skill's run), otherwise the session's model, otherwise the Lead Analyst's model. A chosen model without a key or server falls back to the Lead Analyst's model.</li>
-    <li><b>Scope:</b> a skill that names data sources limits its own run to them; specialists left without sources aren't offered to the Lead. Follow-ups use the full team.</li>
+    <li><b>Scope:</b> a skill that names data categories limits its own run to their sources; specialists left without sources aren't offered to the Lead. Follow-ups use the full team.</li>
     <li><b>Lead loop:</b> the Lead reads the whole session, plus a note with the current date, time and market status, then consults specialists (in parallel when it asks for several at once; a member set to run after the team goes last, with the others' findings) within the <a href="#limits">team limits</a>.</li>
     <li><b>Specialist loops:</b> each specialist calls its data tools; results are cached briefly, compacted and paged (<a href="#tool-results">details</a>); it returns a report.</li>
     <li><b>Answer:</b> the Lead writes the answer, ending with suggested next steps. Everything is saved and traced.</li>

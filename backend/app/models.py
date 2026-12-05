@@ -97,6 +97,9 @@ class Role(SQLModel, table=True):
     model_tool_id: int | None = Field(default=None, foreign_key="tool.id")
     system_prompt: str = ""
     tool_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON))
+    # The data categories this member can use (DataCategory slugs). At run time it gets the sources of
+    # each category's enabled connections, in the category's priority order. tool_ids is no longer used.
+    categories: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     max_iterations: int = 12
     # Effort for this member's runs (low, medium, high, xhigh, max; the Lead also "auto": chosen per
     # question); None = the model's setting.
@@ -203,6 +206,8 @@ class Skill(SQLModel, table=True):
     effort: str | None = None
     # Data sources sessions from this skill use (empty = the full team's sources).
     tool_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON))
+    # The data categories the skill's run uses (empty: the full team's). tool_ids is no longer used.
+    categories: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     # Plain-language explanation (Markdown): the approach (data, method, weighting) and what the
     # answer contains. Drafted from the Research conversation it came from, or generated on request.
     summary: str = ""
@@ -234,6 +239,9 @@ class Screener(SQLModel, table=True):
     # any research question. To have the Lead evaluate results automatically, build a skill on it.
     sort_by: str | None = None
     limit: int = 25
+    # The data sources the scan uses, picked from the Scanners data category (e.g. Yahoo daily bars, the
+    # IBKR scanner, stock lists). A source the scan needs but that isn't picked stops the run.
+    tool_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON))
     # No longer used (scanners don't run the Lead); kept so older databases still load.
     lead_model_tool_id: int | None = None
     follow_up_prompt: str = ""
@@ -337,3 +345,18 @@ class UsageRecord(SQLModel, table=True):
     unpriced: bool = False  # some runs used a model with no price set: the cost is a lower bound
     status: str = "active"  # active | trash | deleted
     deleted_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+
+
+class DataCategory(SQLModel, table=True):
+    """A data category (Tools → Data sources): what kind of data, and which connections supply it.
+
+    connections: the category's connections in priority order, [{"connection_id": int, "enabled": bool}];
+    each contributes its data sources tagged with this category (Tool.capabilities). Team members and
+    skills pick categories, and use the enabled connections' sources in this order. Synced at startup
+    and whenever sources change (app.data_categories.sync)."""
+
+    slug: str = Field(primary_key=True)
+    label: str
+    hint: str = ""
+    position: int = 0
+    connections: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))

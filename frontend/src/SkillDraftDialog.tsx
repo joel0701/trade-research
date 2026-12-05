@@ -1,7 +1,7 @@
 /** Drafts a skill from the conversation, lets the user edit it, and saves it. */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import SourcePicker from "./SourcePicker";
+import CategoryPicker from "./SourcePicker";
 import { api, Json } from "./api";
 import { Field, JsonField } from "./admin";
 import { ModelInfo } from "./models";
@@ -67,10 +67,10 @@ export default function SkillDraftDialog({ sessionId, models, onClose, onSaved }
                    onChange={(prompt_template) => set({ prompt_template })} multiline rows={7} />
             <JsonField label='Fields: [{"name", "label", "default"}], optional "options": [...] and "help"' value={draft.params}
                        onChange={(params) => set({ params })} rows={5} />
-            <label>Data sources this skill uses</label>
-            <p className="muted small">Pre-selected from the sources this conversation used. Their notes are added to the
-              prompt when it runs. None = the full team's sources. Follow-up questions always use the full team.</p>
-            <SourcePicker value={draft.tool_ids ?? []} onChange={(tool_ids) => set({ tool_ids })} />
+            <label>Data categories this skill uses</label>
+            <p className="muted small">Pre-selected from the sources this conversation used. The sources' notes are added
+              to the prompt when it runs. None = the full team's categories. Follow-up questions always use the full team.</p>
+            <CategoryPicker value={draft.categories ?? []} onChange={(categories) => set({ categories })} />
             <ModelChoiceSelect models={models} value={{ id: draft.lead_model_tool_id ?? null, effort: draft.effort ?? null }}
                                onChange={(c) => set({ lead_model_tool_id: c.id, effort: c.effort })} onlyAvailable
                                label="Model and effort the skill runs with" hint="follow-up questions use the Research default"

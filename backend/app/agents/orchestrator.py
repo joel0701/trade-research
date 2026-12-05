@@ -382,6 +382,10 @@ def _prepare_turn(session_id: int, user_text: str, attachment_ids: list[int] | N
             raise ValueError(f"No session {session_id}")
         tools = {t.id: t for t in db.exec(select(Tool)).all()}
         roles = db.exec(select(Role).where(Role.enabled == True)).all()  # noqa: E712
+        # Each member gets its data categories' sources, in each category's priority order.
+        from app.data_categories import Resolver, with_sources
+        resolver = Resolver(db)
+        roles = [with_sources(r, resolver) for r in roles]
         lead = next((r for r in roles if r.is_lead), None)
         if lead is None:
             raise ValueError("No enabled Lead Analyst: enable one in Team (Profile menu → Team)")

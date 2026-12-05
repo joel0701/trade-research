@@ -709,3 +709,24 @@ select.model-select { border-left-width: 4px; border-left-style: solid; }
 .send-btn.stop-btn { background: var(--text); color: var(--bg); }
 .send-btn.stop-btn:disabled { opacity: .5; }
 .stopped-notice { opacity: .85; }
+
+/* Data categories: picker (Team, Skills) and editor (Tools → Data sources) */
+.category-picks { display: grid; gap: 2px; margin-top: 4px; }
+.category-pick { display: grid; grid-template-columns: auto 180px 1fr; gap: 8px; align-items: center; margin: 0;
+  padding: 4px 6px; border-radius: 6px; color: var(--text); font-size: 14px; }
+.category-pick:hover { background: var(--hover, rgba(127,127,127,.08)); }
+.category-pick input { width: auto; }
+.category-pick-name { font-weight: 550; }
+.conn-order { display: inline-flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+.conn-order .dot { margin-right: 4px; }
+.data-categories .split { margin-top: 8px; }
+.conn-list { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 6px; }
+.conn-list li { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.conn-list li.off { opacity: .6; }
+.conn-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.conn-head .link { padding: 0 2px; font-size: 12px; }
+.conn-head .link:disabled { opacity: .3; cursor: default; }
+.conn-rank { font-weight: 650; min-width: 1.2em; color: var(--muted); }
+.conn-sources { margin: 4px 0 0 2.4em; }
+.conn-add { margin-top: 6px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: 8px; }
+.checks.scan-sources { grid-template-columns: 1fr; }

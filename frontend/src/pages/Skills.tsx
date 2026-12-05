@@ -4,24 +4,24 @@ import { api, Json } from "../api";
 import { Field, JsonField, Toggle, useCrud } from "../admin";
 import { Dialog, errorText, Section, TwoPane, useDraft } from "../TwoPane";
 import { Chip, Database, Gear, Prompt, Radar, Sparkles } from "../icons";
-import SourcePicker, { DataNotes, useSources } from "../SourcePicker";
+import CategoryPicker, { categoryTools, DataNotes, useCategories } from "../SourcePicker";
 import SummaryCard, { DetailTabs, useDetailTab } from "../SummaryCard";
 import ParamField, { initialValue, initialValues, paramOptions } from "../ParamField";
 import ModelChoiceSelect, { Choice, choiceLabel, sameChoice } from "../ModelChoice";
 
-const BLANK = { slug: "", name: "New skill", description: "", prompt_template: "", lead_model_tool_id: null, effort: null,
+const BLANK = { slug: "", name: "New skill", description: "", prompt_template: "", lead_model_tool_id: null, effort: null, categories: [],
                 params: [{ name: "ticker", label: "Ticker", default: "" }], tool_ids: [], screener_id: null, summary: "", enabled: true };
 
 /** Overview: what you fill in when running, the model, and the summary of the approach and output. */
 function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: {
   skill: Json; models: Json[]; leadDefault: string; scanners: Json[]; onSaveSummary: (summary: string) => Promise<unknown>;
 }) {
-  const { tools } = useSources();
+  const { cats } = useCategories();
   const scanner = scanners.find((x) => x.id === skill.screener_id);
   const model = models.find((m) => m.id === skill.lead_model_tool_id);
   const modelText = model && choiceLabel(models, { id: model.id, effort: skill.effort ?? null }, { long: true });
   const params: Json[] = skill.params ?? [];
-  const sources = (skill.tool_ids ?? []).map((id: number) => tools.find((t) => t.id === id)?.name).filter(Boolean);
+  const sources = (skill.categories ?? []).map((s: string) => cats.find((c) => c.slug === s)?.label).filter(Boolean);
   return (
     <div className="overview invest-bg">
       <div className="overview-grid">
@@ -51,7 +51,7 @@ function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: 
             {model && !model.available && <span className="error small"> · not available</span>}</p>
           <p className="muted small">Writes the skill's answer. Follow-up questions use the Research default. You can pick
             another model when you run it.</p>
-          <p className="muted small">Data: {sources.length ? sources.join(", ") : "the full team's data sources"}.</p>
+          <p className="muted small">Data: {sources.length ? sources.join(", ") : "the full team's data categories"}.</p>
         </section>
       </div>
       <SummaryCard kind="skill" item={skill} onSave={onSaveSummary} />
@@ -64,6 +64,7 @@ function RunSkillDialog({ skill, models, leadDefault, lead, scanners, onClose }:
 }) {
   const scanner = scanners.find((x) => x.id === skill.screener_id);
   const modelName = (id: number | null | undefined) => models.find((m) => m.id === id)?.name ?? `Research default (${leadDefault || "Lead Analyst's model"})`;
+  const { cats } = useCategories();
   const navigate = useNavigate();
   const [values, setValues] = useState<Record<string, string>>(() => initialValues(skill.params));
   // Starts on the skill's own model, else the Research default model itself (no separate "default" entry).
@@ -104,7 +105,7 @@ function RunSkillDialog({ skill, models, leadDefault, lead, scanners, onClose }:
         ))}
         <ModelChoiceSelect models={models} value={model} onChange={setModel} label="Model for this run" onlyAvailable
                            hint="follow-up questions use the Research default" />
-        <DataNotes ids={skill.tool_ids ?? []} />
+        <DataNotes ids={categoryTools(cats, skill.categories ?? [])} />
         {error && <p className="error">{error}</p>}
         <div className="actions">
           <button className="primary" disabled={running || missing.length > 0}>
@@ -196,13 +197,14 @@ export default function Skills() {
                 High or above suits multi-step analyses. Specialists keep their own settings, and follow-up questions use
                 the Research default.</p>
             </Section>
-            <Section tone="teal" icon={<Database />} title="Data sources" hint="for the skill's run only">
+            <Section tone="teal" icon={<Database />} title="Data categories" hint="for the skill's run only">
               <p className="muted small">
-                The skill's run uses only these sources, and their notes (limits such as a fixed lookback) are added to the
-                prompt as a callout. Don't add fields for things a source fixes. Follow-up questions use the full team.
-                {(draft.tool_ids ?? []).length === 0 && <strong> None chosen: the full team's sources are used.</strong>}
+                The skill's run uses only these categories' sources, in each category's priority order, and the sources'
+                notes (limits such as a fixed lookback) are added to the prompt as a callout. Follow-up questions use the
+                full team.
+                {(draft.categories ?? []).length === 0 && <strong> None chosen: the full team's categories are used.</strong>}
               </p>
-              <SourcePicker value={draft.tool_ids ?? []} onChange={(tool_ids) => set({ tool_ids })} />
+              <CategoryPicker value={draft.categories ?? []} onChange={(categories) => set({ categories })} />
             </Section>
             <div className="cfg-actions">
               {crud.error && <p className="error">{crud.error}</p>}
