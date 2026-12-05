@@ -679,6 +679,55 @@ def ensure_data_categories(db: Session) -> None:
                 db.add(scr)
         db.add(DismissedDefault(kind="migration", slug="data_categories"))
         db.commit()
+
+
+def ensure_providers(db: Session) -> None:
+    """Once, move to providers and the standard data categories: the categories team members, skills
+    and your own providers used are renamed to the new ones; specialists may use any provider (the
+    analyst picks), the Lead keeps its categories; where you changed a category's order, its first
+    connection becomes preferred for it. Then keep categories and the built-in functions' mapping in step."""
+    from app.data_categories import sync
+    from app.models import DataCategory
+    from app.providers import CUSTOM, OLD_CATEGORIES, PROVIDERS
+
+    def new(cats: list[str]) -> list[str]:
+        out: list[str] = []
+        for c in cats or []:
+            for n in OLD_CATEGORIES.get(c, [c] if c not in OLD_CATEGORIES else []):
+                if n not in out:
+                    out.append(n)
+        return out
+
+    if "providers" not in dismissed(db, "migration"):
+        conns = {c.id: c for c in db.exec(select(Connection)).all()}
+        tools = db.exec(select(Tool).where(Tool.kind != "model")).all()
+        for cat in db.exec(select(DataCategory)).all():  # an order you changed -> preferred
+            on = [e for e in cat.connections or [] if e.get("enabled", True) and e.get("connection_id") in conns]
+            first_tool = {cid: min((t.id for t in tools if t.connection_id == cid and cat.slug in (t.capabilities or [])),
+                                   default=0) for cid in {e["connection_id"] for e in on}}
+            default = sorted(on, key=lambda e: first_tool[e["connection_id"]])
+            if len(on) > 1 and on != default:
+                first = conns[on[0]["connection_id"]]
+                first.preferred = list(dict.fromkeys([*(first.preferred or []), *new([cat.slug])]))
+                db.add(first)
+        for role in db.exec(select(Role)).all():
+            role.categories = new(role.categories) if role.is_lead else []
+            db.add(role)
+        for sk in db.exec(select(Skill)).all():
+            sk.categories = new(sk.categories)
+            db.add(sk)
+        for conn in conns.values():  # providers you added: Custom, with what their sources were tagged
+            if conn.slug in PROVIDERS:
+                continue
+            conn.plan = CUSTOM
+            cats: list[str] = []
+            for t in tools:
+                if t.connection_id == conn.id:
+                    cats += [c for c in new(t.capabilities or []) if c not in cats]
+            conn.custom_categories = {c: "" for c in cats}
+            db.add(conn)
+        db.add(DismissedDefault(kind="migration", slug="providers"))
+        db.commit()
     sync(db)
 
 
@@ -912,6 +961,7 @@ def seed(db: Session) -> None:
         ensure_model_choices(db)
         ensure_lead_final_effort(db)
         ensure_data_categories(db)
+        ensure_providers(db)
         return
     db.add_all(TOOLS)
     db.commit()
@@ -933,3 +983,4 @@ def seed(db: Session) -> None:
     ensure_model_choices(db)
     ensure_lead_final_effort(db)
     ensure_data_categories(db)
+    ensure_providers(db)

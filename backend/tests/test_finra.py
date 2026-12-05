@@ -89,7 +89,7 @@ def test_finra_sources_seeded_and_ready():
         conn = next(x for x in c.get("/api/connections").json() if x["slug"] == "finra")
         tools = {t["slug"]: t for t in c.get("/api/tools").json() if t["connection_id"] == conn["id"]}
         assert set(tools) == {"finra_short_volume", "finra_ats_weekly"}
-        assert all(t["capabilities"] == ["dark_pool"] for t in tools.values())
+        assert all(t["capabilities"] == ["order_flow"] for t in tools.values())
         status = {s["id"]: s for s in c.get("/api/tools-status").json()}
         assert all(status[t["id"]]["available"] for t in tools.values())  # free, no key
         tech = next(r for r in c.get("/api/team").json() if r["slug"] == "technical_analyst")

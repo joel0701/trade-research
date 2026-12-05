@@ -81,7 +81,11 @@ async def run_agent_openai(*, provider: Provider, model: "ModelConfig", system: 
     if provider.stream_usage:
         params["stream_options"] = {"include_usage": True}
 
+    no_tools = False
     for _ in range(min(max_iterations, MAX_LOOP_ITERATIONS)):
+        # Tools can be added during the run (an analyst loading the providers it picked).
+        if not no_tools and len(to_openai_tools(toolbox.definitions)) != len(params.get("tools") or []):
+            params["tools"] = to_openai_tools(toolbox.definitions)
         text_parts: list[str] = []
         reasoning_parts: list[str] = []
         calls: dict[int, dict[str, Any]] = {}
@@ -94,6 +98,7 @@ async def run_agent_openai(*, provider: Provider, model: "ModelConfig", system: 
             if "tools" in params and "support tools" in str(e).lower():
                 log.warning("%s: %s can't call tools; answering without the team or data tools", source, model.model_id)
                 params.pop("tools")
+                no_tools = True
                 chat[0]["content"] += ("\n\nNote: this model can't call tools, so no specialists or data tools are "
                                        "available. Answer from what you know and say so briefly.")
                 stream = await client.chat.completions.create(messages=chat, **params)

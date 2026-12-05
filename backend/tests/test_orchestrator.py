@@ -66,7 +66,14 @@ class FakeClient:
                          "input": {"question": "Trend for NVDA?"}}], "tool_use")
         if is_lead:
             return msg([{"type": "text", "text": "NVDA is in an uptrend."}], "end_turn")
-        if not got_results:
+        names = {d.get("name") for d in kw.get("tools", [])}
+        called = [b.get("name") for m in kw["messages"] if m["role"] == "assistant" and isinstance(m["content"], list)
+                  for b in m["content"] if isinstance(b, dict) and b.get("type") == "tool_use"]
+        if "use_providers" in names and "technical_snapshot" not in names and "use_providers" not in called:
+            # Picks providers from its catalog first (Yahoo has the snapshot).
+            return msg([{"type": "tool_use", "id": "tu_p", "name": "use_providers",
+                         "input": {"providers": ["yahoo"], "reason": "daily prices"}}], "tool_use", "claude-sonnet-5-5")
+        if "technical_snapshot" not in called and (not got_results or "technical_snapshot" in names):
             return msg([{"type": "tool_use", "id": "tu_2", "name": "technical_snapshot",
                          "input": {"ticker": "NVDA"}}], "tool_use", "claude-sonnet-5-5")
         return msg([{"type": "text", "text": "Above 50 and 200 day averages."}], "end_turn", "claude-sonnet-5-5")
@@ -97,7 +104,9 @@ def test_full_turn(monkeypatch):
 
         runs = c.get(f"/api/sessions/{sid}/runs").json()
         spec = next(r for r in runs if r["role_slug"] == "technical_analyst")
-        assert spec["status"] == "ok" and spec["tool_calls"][0]["name"] == "technical_snapshot"
+        # It picked providers from its catalog, then fetched the snapshot.
+        assert spec["status"] == "ok" and [t["name"] for t in spec["tool_calls"]] == ["use_providers", "technical_snapshot"]
+        assert not spec["tool_calls"][1]["is_error"]
         lead_run = next(r for r in runs if r["role_slug"] == "lead")
         assert chat["messages"][-1]["run_id"] == lead_run["id"]
         assert spec["parent_run_id"] == lead_run["id"]

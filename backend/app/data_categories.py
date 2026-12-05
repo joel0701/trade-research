@@ -1,61 +1,59 @@
-"""Data categories: team members, skills and scanners pick categories; each category lists the
-connections that supply it, each enabled or not, in priority order (Tools → Data sources).
+"""Data categories and what each team member, skill and scanner may use.
 
-A connection contributes its data sources tagged with the category (Tool.capabilities). At run time a
-member gets, for each of its categories, the sources of the enabled connections in that order, and is
-told to use the first that works and fall back to the next. A source that isn't ready (no key, gateway
-not running) is skipped by the Toolbox, so the next connection takes over.
-
-An entry is {"connection_id": id, "enabled": bool}; a source with no connection is its own entry,
-{"connection_id": None, "tool_id": id, "enabled": bool}.
+Categories are fixed kinds of data (app.providers.CATEGORIES) with names you can change. Each provider
+offers some of them on your plan. A team member or skill limited to some categories may use the
+providers offering any of them; one with no categories may use any provider. At run time the member
+gets a catalog of those providers and picks what fits the question (app.tools.registry.Toolbox).
 """
 from typing import Any
 
 from sqlmodel import Session, select
 
-from app.catalog import CAPABILITIES
 from app.models import Connection, DataCategory, Tool
+from app.providers import CATEGORIES, SCANNERS, TOOL_CATEGORIES, tool_categories
+from app.providers import label as default_label
 
-SCANNERS = "screening"  # the Scanners category: the sources scanners can pick from
-# Not given to the agents (scanners' own data feeds, if any are added).
+__all__ = ["SCANNERS", "AGENT_KINDS", "sync", "categories", "labels", "Resolver", "with_sources",
+           "default_scanner_sources"]
+
+# Names and descriptions of categories that kept their slug from before providers: (label, hint).
+OLD_LABELS = {
+    "news": ("News & sentiment", "News, social media, analyst commentary"),
+    "brokerage": ("Brokerage", "Account, positions, orders"),
+    "option_chains": ("Option chains", "Strikes, expiries, IV, Greeks, open interest"),
+    "web_search": ("Web search", "General web search and page reading"),
+    "fundamentals": ("Fundamentals", "Financials, valuation, estimates"),
+    "sec_filings": ("SEC filings", "10-K, 10-Q, 8-K and other EDGAR filings"),
+}
+
+# Kinds of source given to the agents.
 AGENT_KINDS = {"python", "claude_server_tool", "mcp_server"}
 
 
-def _key(e: dict[str, Any]) -> tuple:
-    return (e.get("connection_id"), e.get("tool_id") if e.get("connection_id") is None else None)
-
-
-def _entry_key(t: Tool) -> tuple:
-    return (t.connection_id, None if t.connection_id is not None else t.id)
-
-
 def sync(db: Session, commit: bool = True) -> None:
-    """Create missing categories, and keep each one's connection list in step with its sources: a
-    connection with a source in the category is added (enabled, last); one with none left is dropped.
-    The order and switches you set are kept."""
+    """Create the categories (names you've changed are kept), drop retired ones, and keep the built-in
+    functions' categories as the app maps them."""
     existing = {c.slug: c for c in db.exec(select(DataCategory)).all()}
-    new: set[str] = set()
-    for i, (slug, meta) in enumerate(CAPABILITIES.items()):
-        if slug not in existing:
-            label = "Scanners" if slug == SCANNERS else meta["label"]
-            existing[slug] = DataCategory(slug=slug, label=label, hint=meta.get("hint", ""), position=i)
-            new.add(slug)
-    tools = db.exec(select(Tool).where(Tool.kind != "model").order_by(Tool.id)).all()
-    for slug, cat in existing.items():
-        members: list[tuple] = []
-        for t in tools:
-            caps = t.capabilities or ["other"]
-            if slug in caps and _entry_key(t) not in members:
-                members.append(_entry_key(t))
-        kept = [e for e in (cat.connections or []) if _key(e) in members]
-        have = {_key(e) for e in kept}
-        for k in members:
-            if k not in have:
-                kept.append({"connection_id": k[0], "enabled": True} if k[0] is not None
-                            else {"connection_id": None, "tool_id": k[1], "enabled": True})
-        if kept != (cat.connections or []) or slug in new:
-            cat.connections = kept
+    for i, (slug, meta) in enumerate(CATEGORIES.items()):
+        cat = existing.get(slug)
+        if cat is None:
+            db.add(DataCategory(slug=slug, label=meta["label"], hint=meta["hint"], position=i))
+        else:
+            if cat.label == OLD_LABELS.get(slug, (None, None))[0]:  # a name you never changed: the new one
+                cat.label = meta["label"]
+            if cat.hint == OLD_LABELS.get(slug, (None, None))[1] or not cat.hint:
+                cat.hint = meta["hint"]
+            if cat.position != i or cat.connections:
+                cat.position, cat.connections = i, []
             db.add(cat)
+    for slug, cat in existing.items():
+        if slug not in CATEGORIES:
+            db.delete(cat)
+    for t in db.exec(select(Tool).where(Tool.kind != "model")).all():
+        want = TOOL_CATEGORIES.get(t.slug)
+        if want is not None and list(t.capabilities or []) != want:
+            t.capabilities = list(want)
+            db.add(t)
     if commit:
         db.commit()
 
@@ -66,66 +64,6 @@ def categories(db: Session) -> list[DataCategory]:
 
 def labels(db: Session) -> dict[str, str]:
     return {c.slug: c.label for c in categories(db)}
-
-
-def resolve(cats: list[DataCategory], tools: dict[int, Tool], connections: dict[int, Connection] | None = None,
-            only: list[str] | None = None) -> list[tuple[DataCategory, list[Tool]]]:
-    """Each category (all, or those in `only`, in that order) with its usable sources in priority
-    order: enabled connections only, sources switched on, the connection itself switched on."""
-    by_slug = {c.slug: c for c in cats}
-    order = [by_slug[s] for s in only if s in by_slug] if only is not None else cats
-    ordered_tools = sorted(tools.values(), key=lambda t: t.id or 0)
-    out = []
-    for cat in order:
-        picked: list[Tool] = []
-        for e in cat.connections or []:
-            if not e.get("enabled", True):
-                continue
-            conn = connections.get(e["connection_id"]) if connections and e.get("connection_id") is not None else None
-            if conn is not None and not conn.enabled:
-                continue
-            for t in ordered_tools:
-                if t.kind == "model" or not t.enabled or cat.slug not in (t.capabilities or ["other"]):
-                    continue
-                if _entry_key(t) == _key(e):
-                    picked.append(t)
-        out.append((cat, picked))
-    return out
-
-
-def tool_ids_for(resolved: list[tuple[DataCategory, list[Tool]]], agents_only: bool = True) -> list[int]:
-    """The sources of these categories, in priority order (each once)."""
-    ids: list[int] = []
-    for _, ts in resolved:
-        for t in ts:
-            if t.id not in ids and (not agents_only or t.kind in AGENT_KINDS):
-                ids.append(t.id)
-    return ids
-
-
-def priority_note(resolved: list[tuple[DataCategory, list[Tool]]], connections: dict[int, Connection]) -> str:
-    """Tells an agent which source to use first in each category. Built from the settings only (not
-    from what's ready right now), so the prompt stays the same between runs and stays cached."""
-    lines = []
-    for cat, ts in resolved:
-        groups: list[str] = []
-        seen: dict[Any, list[str]] = {}
-        for t in ts:
-            if t.kind not in AGENT_KINDS:
-                continue
-            k = t.connection_id if t.connection_id is not None else f"t{t.id}"
-            if k not in seen:
-                seen[k] = []
-                groups.append(k)
-            seen[k].append(t.name)
-        if len(groups) > 1:
-            lines.append(f"- {cat.label}: " + " → ".join(
-                (connections[k].name if k in connections else seen[k][0]) + f" ({', '.join(seen[k])})" for k in groups))
-    if not lines:
-        return ""
-    return ("\n\nData source priority, by category (first = preferred). Use the first source that has what you "
-            "need; use the next one only if it fails, isn't available or lacks the data, and say when you did:\n"
-            + "\n".join(lines))
 
 
 def default_scanner_sources(db: Session, source: str, universe_index: str | None) -> list[int]:
@@ -144,24 +82,44 @@ class Resolver:
         self.tools = {t.id: t for t in db.exec(select(Tool)).all()}
         self.connections = {c.id: c for c in db.exec(select(Connection)).all()}
 
-    def resolve(self, only: list[str] | None = None):
-        return resolve(self.cats, self.tools, self.connections, only)
+    def conn(self, t: Tool) -> Connection | None:
+        return self.connections.get(t.connection_id) if t.connection_id is not None else None
 
-    def tool_ids(self, only: list[str]) -> list[int]:
-        return tool_ids_for(self.resolve(only))
+    def switched_on(self, t: Tool) -> bool:
+        c = self.conn(t)
+        return t.enabled and t.kind != "model" and (t.connection_id is None or (c is not None and c.enabled))
 
-    def note(self, only: list[str]) -> str:
-        return priority_note(self.resolve(only), self.connections)
+    def sources(self, focus: list[str] | None = None, kinds: set[str] | None = AGENT_KINDS) -> list[Tool]:
+        """Switched-on sources whose provider offers one of these categories on your plan (any, if
+        none are given), by provider then id."""
+        out = []
+        for t in sorted(self.tools.values(), key=lambda t: (t.connection_id or 0, t.id or 0)):
+            if not self.switched_on(t) or (kinds is not None and t.kind not in kinds):
+                continue
+            cats = tool_categories(t, self.conn(t))
+            if cats and (not focus or set(cats) & set(focus)):
+                out.append(t)
+        return out
+
+    def tool_ids(self, focus: list[str] | None = None) -> list[int]:
+        return [t.id for t in self.sources(focus)]
+
+    def providers(self, cat: str) -> list[Connection]:
+        """The switched-on providers offering a category on your plan."""
+        seen: dict[int, Connection] = {}
+        for t in self.sources([cat], kinds=None):
+            c = self.conn(t)
+            if c is not None and cat in tool_categories(t, c):
+                seen.setdefault(c.id, c)
+        return list(seen.values())
 
     def label(self, slug: str) -> str:
-        return next((c.label for c in self.cats if c.slug == slug), CAPABILITIES.get(slug, {}).get("label", slug))
+        return next((c.label for c in self.cats if c.slug == slug), default_label(slug))
 
 
 def with_sources(role: Any, r: Resolver) -> Any:
-    """A copy of a team member with its categories' sources (tool_ids) and the priority note added to
-    its instructions. The stored member is never changed."""
+    """A copy of a team member with the sources it may use (tool_ids): providers offering its
+    categories, or all providers. The stored member is never changed."""
     copy = type(role).model_validate(role.model_dump())
-    cats = list(role.categories or [])
-    copy.tool_ids = r.tool_ids(cats)
-    copy.system_prompt = (role.system_prompt or "") + r.note(cats)
+    copy.tool_ids = r.tool_ids(list(role.categories or []))
     return copy

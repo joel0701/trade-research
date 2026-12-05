@@ -345,7 +345,7 @@ async def skill_draft(session_id: int, db: Session = Depends(get_session)) -> di
     cats: list[str] = []
     for t in tools:
         if t.slug in used:
-            cats += [c for c in (t.capabilities or ["other"]) if c not in cats]
+            cats += [c for c in (t.capabilities or []) if c not in cats]
     draft["categories"] = cats
     draft["source_session_id"] = session_id  # kept with the skill: its summary can draw on this conversation
     return draft

@@ -1,31 +1,17 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DefaultModels from "../DefaultModels";
-import DataCategories from "../DataCategories";
+import Providers from "../Providers";
 import { LEVELS } from "../ModelChoice";
 import { api, Json } from "../api";
 import { Field, JsonField, MasterDetail, Toggle, useCrud } from "../admin";
-import { PRICING, PricingIcon, PricingLegend } from "../Pricing";
+import { PricingLegend } from "../Pricing";
 import StockLists from "./StockLists";
 
-type Tab = "sources" | "connections" | "models" | "lists";
-const TABS: Tab[] = ["sources", "connections", "models", "lists"];
-type Capability = { slug: string; label: string; hint: string };
-type Status = { id: number; available: boolean; reason: string | null; pricing?: string };
-
-const SOURCE_KIND_HELP: Record<string, string> = {
-  python: 'Built-in Python function. Config: {"function": "<name>", "cache_seconds": <seconds results are reused, 0 = off>}.',
-  claude_server_tool: 'Anthropic-hosted tool (Claude models only), e.g. {"type": "web_search_20260209", "name": "web_search", "max_uses": 5}.',
-  mcp_server: 'Tools from the connection\'s MCP server. Config: {"allowed_tools": [...]} to pick which ones '
-    + '(empty = all), {"blocked_tools": [...]} to exclude some. Tools that place, change or cancel orders are always blocked.',
-};
-
-const CONNECTION_KIND_HELP: Record<string, string> = {
-  mcp: 'MCP server. HTTP: {"transport": "http", "url": "https://…/mcp", "headers": {}}. Local: {"transport": "stdio", '
-    + '"command", "args", "env"}. The secret is sent as "Authorization: Bearer …" (change with "secret_header" / "secret_prefix").',
-  http: "A web API used by built-in Python tools (e.g. SEC EDGAR). The named environment variable must be set.",
-  none: "No setup needed.",
-};
+type Tab = "providers" | "models" | "lists";
+const TABS: Tab[] = ["providers", "models", "lists"];
+// Older tab names (and links) open Providers.
+const OLD_TABS: Record<string, Tab> = { sources: "providers", connections: "providers" };
 
 const MODEL_HELP = 'LLM. Config: {"provider": anthropic|openai|google|meta|xai|mistral|deepseek|moonshot|ollama|lmstudio|mlx|local, "model_id", "max_tokens", '
   + '"price_input", "price_output", "price_cache_read" (USD per million tokens)}. Claude only: "fallbacks", '
@@ -82,7 +68,7 @@ function EffortLevels({ t, info, set }: { t: Json; info: Json | undefined; set: 
 }
 
 function Tabs({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
-  const tabs: [Tab, string][] = [["sources", "Data sources"], ["connections", "Connections"], ["models", "Models"], ["lists", "Stock lists"]];
+  const tabs: [Tab, string][] = [["providers", "Providers"], ["models", "Models"], ["lists", "Stock lists"]];
   return (
     <div className="tabs" role="tablist">
       {tabs.map(([t, label]) => (
@@ -179,59 +165,22 @@ function LocalModels({ onAdded, added, status, onEdit }: {
   );
 }
 
-function StatusBadge({ s }: { s?: Status }) {
-  if (!s) return null;
-  return s.available
-    ? <span className="dot ok" title="Ready" />
-    : <span className="dot off" title={s.reason ?? "Unavailable"} />;
-}
-
-/** "45 s", "5 min", "1 h", "1 day". */
-function duration(secs: number): string {
-  if (!secs) return "off";
-  if (secs < 60) return `${secs} s`;
-  if (secs < 3600) return `${+(secs / 60).toFixed(1)} min`;
-  if (secs < 86400) return `${+(secs / 3600).toFixed(1)} h`;
-  return `${+(secs / 86400).toFixed(1)} ${secs === 86400 ? "day" : "days"}`;
-}
-
-/** A Python data source's cache time (config.cache_seconds): how long its results are reused. */
-function CacheField({ config, functions, onChange }:
-  { config: Json; functions: Json[]; onChange: (config: Json) => void }) {
-  const fn = functions.find((f) => f.name === config.function);
-  const fallback = Number(fn?.default_cache_seconds ?? 0);
-  const value = "cache_seconds" in config ? config.cache_seconds : fallback;
-  const secs = Number(value) || 0;
-  return (
-    <>
-      <label>Cache results for (seconds)<span className="muted small"> · {duration(secs)}</span></label>
-      <input type="number" min={0} step={1} value={value ?? ""} style={{ maxWidth: 160 }}
-             onChange={(e) => onChange({ ...config, cache_seconds: e.target.value === "" ? 0 : Number(e.target.value) })} />
-      <p className="muted small" style={{ marginTop: 2 }}>
-        Identical requests within this time reuse the last result instead of fetching again (for example, two
-        specialists asking for the same chart). 0 turns caching off. Starting value for this function:
-        {" "}{duration(fallback)}.{fallback !== secs && (
-          <> <button type="button" className="link" onClick={() => onChange({ ...config, cache_seconds: fallback })}>Reset</button></>
-        )}
-      </p>
-    </>
-  );
-}
-
 export default function Tools() {
   const [tab, setTab] = useState<Tab>(() => {
     try {
-      const saved = localStorage.getItem("toolsTab") as Tab | null;
-      return saved && TABS.includes(saved) ? saved : "sources";
-    } catch { return "sources"; }
+      const saved = localStorage.getItem("toolsTab") ?? "";
+      const t = (OLD_TABS[saved] ?? saved) as Tab;
+      return TABS.includes(t) ? t : "providers";
+    } catch { return "providers"; }
   });
   const changeTab = (t: Tab) => { setTab(t); try { localStorage.setItem("toolsTab", t); } catch { /* ignore */ } };
   // A link can open a tab directly, e.g. /tools?tab=models. Trash moved to the profile menu (/trash).
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   useEffect(() => {
-    const t = params.get("tab") as Tab | "trash" | null;
-    if (t === "trash") { navigate("/trash", { replace: true }); return; }
+    const raw = params.get("tab");
+    if (raw === "trash") { navigate("/trash", { replace: true }); return; }
+    const t = raw ? (OLD_TABS[raw] ?? raw) as Tab : null;
     if (t && TABS.includes(t)) {
       changeTab(t);
       setParams({}, { replace: true });
@@ -239,76 +188,14 @@ export default function Tools() {
   }, [params]);
 
   const tools = useCrud("/tools");
-  const connections = useCrud("/connections");
-  const [caps, setCaps] = useState<Capability[]>([]);
-  const [status, setStatus] = useState<Record<number, Status>>({});
   const [models, setModels] = useState<Record<number, Json>>({});
-  const [functions, setFunctions] = useState<{ name: string; description: string }[]>([]);
-
   const refreshStatus = () => {
-    api.get<Status[]>("/tools-status").then((ss) => setStatus(Object.fromEntries(ss.map((s) => [s.id, s])))).catch(() => {});
     api.get("/models").then((ms) => setModels(Object.fromEntries(ms.map((m: Json) => [m.id, m])))).catch(() => {});
   };
-  useEffect(() => {
-    api.get<Capability[]>("/capabilities").then(setCaps);
-    api.get("/python-functions").then(setFunctions);
-  }, []);
-  useEffect(refreshStatus, [tools.items, connections.items]);
+  useEffect(refreshStatus, [tools.items]);
 
-  const connName = (id: number | null) => connections.items.find((c) => c.id === id)?.name ?? "—";
-  const connPricing = (id: number | null) => connections.items.find((c) => c.id === id)?.pricing ?? "";
   const tabs = <Tabs tab={tab} setTab={changeTab} />;
-  const header = tab === "models" ? tabs : <>{tabs}<PricingLegend /></>;
-
-  if (tab === "connections") {
-    const usedBy = (id: number) => tools.items.filter((t) => t.connection_id === id);
-    return (
-      <MasterDetail title="Connections" crud={connections} header={header}
-        blank={{ slug: "", name: "", kind: "mcp", description: "", config: { transport: "http", url: "" }, secret_env: null, pricing: "", enabled: true }}
-        rowIcon={(c) => <PricingIcon pricing={c.pricing} />}
-        rowExtra={(c) => {
-          const n = usedBy(c.id).length;
-          return <span className="muted small nowrap">{n} {n === 1 ? "source" : "sources"}</span>;
-        }}>
-        {(c, set) => (
-          <>
-            <Field label="Name" value={c.name} onChange={(name) => set({ name })} />
-            <Field label="Slug (unique id; prefixes this connection's MCP tool names)" value={c.slug} onChange={(slug) => set({ slug })} />
-            <label>Kind</label>
-            <select value={c.kind} onChange={(e) => set({ kind: e.target.value })}>
-              {Object.keys(CONNECTION_KIND_HELP).map((k) => <option key={k}>{k}</option>)}
-            </select>
-            <p className="muted small">{CONNECTION_KIND_HELP[c.kind]}</p>
-            <label>Cost</label>
-            <select value={c.pricing ?? ""} onChange={(e) => set({ pricing: e.target.value })}>
-              <option value="">Not set</option>
-              {PRICING.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-            </select>
-            <p className="muted small">
-              {PRICING.find((p) => p.value === c.pricing)?.hint ?? "Shown as an icon on this connection and its data sources."}
-            </p>
-            <Field label="Description" value={c.description} onChange={(description) => set({ description })} multiline rows={2} />
-            {c.kind !== "none" && <JsonField label="Config" value={c.config} onChange={(config) => set({ config })} rows={6} />}
-            <Field label="Environment variable that holds the key (set its value in .env, never here)"
-                   value={c.secret_env ?? ""} onChange={(v) => set({ secret_env: v || null })} />
-            <Toggle label="Enabled" value={c.enabled} onChange={(enabled) => set({ enabled })} />
-            {c.id && (
-              <>
-                <label>Data sources using this connection</label>
-                <ul className="plain">
-                  {usedBy(c.id).map((t) => (
-                    <li key={t.id}><StatusBadge s={status[t.id]} /> <PricingIcon pricing={c.pricing} />{t.name}
-                      {status[t.id] && !status[t.id].available && <span className="muted small"> — {status[t.id].reason}</span>}</li>
-                  ))}
-                  {usedBy(c.id).length === 0 && <li className="muted">None yet. Add one under Data sources.</li>}
-                </ul>
-              </>
-            )}
-          </>
-        )}
-      </MasterDetail>
-    );
-  }
+  const header = tabs;
 
   if (tab === "lists") return <StockLists header={tabs} />;
 
@@ -367,59 +254,5 @@ export default function Tools() {
     );
   }
 
-  const groups = caps.map((c) => ({
-    key: c.slug, label: c.label,
-    match: (t: Json) => (t.capabilities?.length ? t.capabilities.includes(c.slug) : c.slug === "other"),
-  }));
-  return (
-    <MasterDetail title="Data sources" crud={tools} filter={(t) => t.kind !== "model"} groups={groups}
-      header={<>{header}<DataCategories onChanged={() => { tools.reload(); api.get<Capability[]>("/capabilities").then(setCaps); }} /></>}
-      blank={{ slug: "", name: "", kind: "mcp_server", description: "", connection_id: null, capabilities: [], config: {}, notes: "", enabled: true }}
-      rowIcon={(t) => <PricingIcon pricing={connPricing(t.connection_id)} />}
-      rowExtra={(t) => <StatusBadge s={status[t.id]} />}>
-      {(t, set) => (
-        <>
-          <Field label="Name" value={t.name} onChange={(name) => set({ name })} />
-          <Field label="Slug (unique id)" value={t.slug} onChange={(slug) => set({ slug })} />
-          <label>Categories</label>
-          <div className="checks">
-            {caps.map((c) => (
-              <label key={c.slug} title={c.hint}>
-                <input type="checkbox" checked={(t.capabilities ?? []).includes(c.slug)}
-                       onChange={(e) => set({ capabilities: e.target.checked
-                         ? [...(t.capabilities ?? []), c.slug]
-                         : (t.capabilities ?? []).filter((x: string) => x !== c.slug) })} />
-                {c.label}
-              </label>
-            ))}
-          </div>
-          <label>Connection</label>
-          <select value={t.connection_id ?? ""} onChange={(e) => set({ connection_id: e.target.value ? Number(e.target.value) : null })}>
-            <option value="">None</option>
-            {connections.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <label>Kind</label>
-          <select value={t.kind} onChange={(e) => set({ kind: e.target.value })}>
-            {Object.keys(SOURCE_KIND_HELP).map((k) => <option key={k}>{k}</option>)}
-          </select>
-          <p className="muted small">{SOURCE_KIND_HELP[t.kind]}</p>
-          {t.kind === "python" && <p className="muted small">Built-in functions: {functions.map((f) => f.name).join(", ")}</p>}
-          {t.kind === "python" && <CacheField config={t.config ?? {}} functions={functions} onChange={(config) => set({ config })} />}
-          <Field label="Description (shown to the model; optional for built-ins)" value={t.description}
-                 onChange={(description) => set({ description })} multiline rows={2} />
-          <JsonField label="Config" value={t.config} onChange={(config) => set({ config })} />
-          <Field label="Notes: what it supports and its limits (e.g. a fixed lookback). Shown to the agents, and added as a callout to skill and scanner prompts that use this source."
-                 value={t.notes ?? ""} onChange={(notes) => set({ notes })} multiline rows={3} />
-          {t.connection_id && (
-            <p className="muted small"><PricingIcon pricing={connPricing(t.connection_id)} />
-              {" "}{PRICING.find((p) => p.value === connPricing(t.connection_id))?.label ?? "Cost not set"} (set on connection {connName(t.connection_id)})</p>
-          )}
-          <Toggle label="Enabled" value={t.enabled} onChange={(enabled) => set({ enabled })} />
-          {t.id && status[t.id] && (status[t.id].available
-            ? <p className="small" style={{ color: "var(--ok-fg)" }}>✓ Ready{t.connection_id ? ` (via ${connName(t.connection_id)})` : ""}</p>
-            : <p className="error small">Not available: {status[t.id].reason}</p>)}
-        </>
-      )}
-    </MasterDetail>
-  );
+  return <Providers header={<>{tabs}<PricingLegend /></>} />;
 }

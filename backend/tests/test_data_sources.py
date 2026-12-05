@@ -80,7 +80,7 @@ def test_status_endpoint_explains_missing_setup(monkeypatch):
         status = {s["id"]: s for s in c.get("/api/tools-status").json()}
         assert status[tools["sec_filings"]]["available"]
         caps = [x["slug"] for x in c.get("/api/capabilities").json()]
-        assert {"dark_pool", "insider_trading", "sec_filings", "realtime_quotes", "brokerage"} <= set(caps)
+        assert {"order_flow", "insider_trades", "sec_filings", "equity_quotes", "brokerage", "implied_vol"} <= set(caps)
 
 
 FORM4 = """<?xml version="1.0"?>

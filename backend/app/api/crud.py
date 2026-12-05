@@ -94,7 +94,7 @@ def check_categories(db: Session, cats: Any) -> list[str]:
 
 
 def check_scanner_sources(db: Session, ids: Any) -> list[int]:
-    """A scanner's sources: data sources in the Scanners category."""
+    """A scanner's sources: data sources offering the Scanners category."""
     from app.data_categories import SCANNERS
     from app.models import Tool
 
@@ -102,7 +102,7 @@ def check_scanner_sources(db: Session, ids: Any) -> list[int]:
     for i in ids:
         t = db.get(Tool, i)
         if t is None or SCANNERS not in (t.capabilities or []):
-            raise HTTPException(422, "A scanner can only use sources in the Scanners data category.")
+            raise HTTPException(422, "A scanner can only use sources that offer Scanners & stock lists.")
     return ids
 
 

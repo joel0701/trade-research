@@ -106,7 +106,7 @@ def _pick_data_tool(toolbox: "Toolbox") -> dict[str, Any] | None:
     """A client-side data tool that can be called with just a ticker (or no arguments)."""
     for d in toolbox.definitions:
         schema = d.get("input_schema")
-        if not schema or d["name"].startswith("consult_"):
+        if not schema or d["name"].startswith("consult_") or d["name"] == "use_providers":
             continue
         required = set(schema.get("required", []))
         if required <= {"ticker", "underlying"}:
@@ -135,6 +135,12 @@ async def run_agent_mock(*, model: "ModelConfig", system: str, messages: list[di
                              f"{(r['content'] or '').strip()[:280]}" for c, r in zip(calls, tool_results))
     else:
         findings = ""
+        if toolbox.pending and _pick_data_tool(toolbox) is None:  # pick providers from the catalog first
+            call = {"id": f"mock_p_{abs(hash(question)) % 10**6}", "name": "use_providers",
+                    "input": {"providers": list(toolbox.pending), "reason": "(test mode) load every provider"}}
+            _record(messages, on_message, "assistant", [{"type": "tool_use", **call}], False)
+            [res] = await _call_tools([call], toolbox, emit, source, result)
+            _record(messages, on_message, "user", [res], False)
         tool = _pick_data_tool(toolbox)
         if tool is not None:  # a specialist: really fetch some data
             props = tool["input_schema"].get("properties", {})

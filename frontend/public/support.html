@@ -104,7 +104,7 @@
   <a href="#team">Team (Lead &amp; specialists)</a>
   <a href="#models">Models &amp; vendors</a>
   <a href="#local-models">Local models</a>
-  <a href="#data-sources">Data sources &amp; connections</a>
+  <a href="#data-sources">Providers &amp; data categories</a>
   <a href="#stock-lists">Stock lists</a>
   <a href="#trash">Trash</a>
   <a href="#memory">Memory use</a>
@@ -144,7 +144,7 @@
     <tr><td><b>Skills</b></td><td>Reusable prompts with fields (e.g. <code>{ticker}</code>), a model and optionally a scanner and data categories.</td><td>Skills tab</td></tr>
     <tr><td><b>Scanners</b></td><td>Rule-based or IBKR market scans that return a results table. No AI model runs.</td><td>Scanners tab</td></tr>
     <tr><td><b>Team</b></td><td>The Lead Analyst and the specialists: model, instructions, data categories.</td><td>Profile menu → Team</td></tr>
-    <tr><td><b>Tools</b></td><td>Data sources, connections and models.</td><td>Profile menu → Tools</td></tr>
+    <tr><td><b>Tools</b></td><td>Providers, models and stock lists.</td><td>Profile menu → Tools</td></tr>
     <tr><td><b>Settings</b></td><td>Your name, photo, time zone, clock and theme.</td><td>Profile menu → Profile &amp; settings</td></tr>
   </table>
   <div class="note">This tool is for research and education. It is not financial advice, and it never places, changes or cancels orders.</div>
@@ -244,7 +244,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <tr><td><span class="tag t-amber">Scanner input</span></td><td>Built on a scanner (optional)</td><td>Runs that scan first (no AI), then the prompt evaluates the results.</td></tr>
     <tr><td><span class="tag t-purple">Prompt</span></td><td>Prompt template; fields</td><td>Text with <code>{field}</code> placeholders. Each field (<code>name</code>, <code>label</code>, <code>default</code>) is asked for when you run it; values appear in bold in the run card.</td></tr>
     <tr><td><span class="tag t-green">Model</span></td><td>Model and effort the skill runs with</td><td>Answers the skill's prompt only. Follow-up questions use the Research default. Pick a model at the effort level that suits the job: e.g. Low for a quick lookup, High or above for a multi-step analysis. Specialists keep their own. See <a href="#effort">Effort</a>.</td></tr>
-    <tr><td><span class="tag t-teal">Data categories</span></td><td>Categories this skill uses (optional)</td><td>Limits the skill's run to these categories' sources, in each category's priority order (none = full team). The sources' <i>notes</i> are added to the prompt as a "Data notes" callout. Follow-ups use the full team. See <a href="#data-categories">Data categories</a>.</td></tr>
+    <tr><td><span class="tag t-teal">Data categories</span></td><td>Categories this skill uses (optional)</td><td>Keeps the skill's run to providers offering these categories (by default, the team's usual providers). The sources' <i>notes</i> are added to the prompt as a "Data notes" callout. Follow-ups use the full team. See <a href="#analyst-picks">How the analysts pick providers</a>.</td></tr>
   </table>
   <h3>Running a skill</h3>
   <div class="flow"><span class="t-green">Scan (if built on a scanner, no AI)</span><i>→</i><span class="t-blue">Skill's prompt, skill's model</span><i>→</i><span class="t-purple">Follow-ups, Research default</span></div>
@@ -310,7 +310,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 
 <section id="team">
   <h2>Team (Lead &amp; specialists)</h2>
-  <p>Profile menu → <b>Team</b>. The list shows the <b>Lead Analyst</b> first, then the <b>Specialists</b>. Each member has a <b>model and effort</b> (one choice, e.g. "Sonnet 5.5 · Low"; see <a href="#effort">Effort</a>; the Lead also has a <a href="#final-effort">final analysis effort</a>), a system prompt (instructions), the <a href="#data-categories">data categories</a> it can use, an iteration limit, and an enabled switch. Exactly one member is the Lead Analyst.</p>
+  <p>Profile menu → <b>Team</b>. The list shows the <b>Lead Analyst</b> first, then the <b>Specialists</b>. Each member has a <b>model and effort</b> (one choice, e.g. "Sonnet 5.5 · Low"; see <a href="#effort">Effort</a>; the Lead also has a <a href="#final-effort">final analysis effort</a>), a system prompt (instructions), the data it can use (any provider, or <a href="#data-categories">some categories</a>), an iteration limit, and an enabled switch. Exactly one member is the Lead Analyst.</p>
   <div class="wrap"><table>
     <tr><th>Member</th><th>Default model</th><th>Focus</th><th>Default sources</th></tr>
     <tr><td><b>Lead Analyst</b></td><td>Opus</td><td>Plans, consults specialists, weighs findings, writes the answer.</td><td>Consults the team</td></tr>
@@ -405,38 +405,40 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 </section>
 
 <section id="data-sources">
-  <h2>Data sources &amp; connections</h2>
-  <p>Profile menu → <b>Tools</b>. A <b>connection</b> is how to reach a provider (endpoint, key variable, cost type). A <b>data source</b> is what a connection provides; one connection can serve several sources.</p>
-  <h3 id="data-categories">Data categories</h3>
-  <p>Real-time quotes · Price history · Option chains · Fundamentals · SEC filings · Insider trading · Dark pool · News &amp; sentiment · Web search · Brokerage · Scanners · Other.</p>
-  <p>Team members and skills pick <b>data categories</b>, not individual sources. Each category is defined at the top of Tools → <b>Data sources</b>:</p>
+  <h2>Providers &amp; data categories</h2>
+  <p>Profile menu → <b>Tools</b> → <b>Providers</b>. A provider is where data comes from (Yahoo Finance, IB Gateway, Massive.com…). How the app reaches it is built in, so there's nothing to edit; each card shows whether it's ready, its cost, the data categories it offers and how fresh the prices are.</p>
   <ul>
-    <li><b>Name and description</b>: rename any category; the new name shows everywhere.</li>
-    <li><b>Connections</b>: the providers that supply it, in <b>priority order</b> (▲ ▼ to move). Untick one to switch it off for this category, e.g. an expired subscription.</li>
-    <li><b>Sources</b>: under each connection, tick which of its data sources belong to the category (this saves right away). <b>Add a connection…</b> brings in another provider's sources.</li>
+    <li><b>Your plan</b>: what a provider gives you depends on your plan, e.g. Massive's free plan has end-of-day stock prices and no options; IBKR without market data subscriptions is delayed. Pick yours, or <b>Custom</b> to tick what your plan includes (with real-time / delayed / end of day).</li>
+    <li><b>On / Off</b>: switch off one you don't use, e.g. an expired subscription.</li>
+    <li><b>Preferred for</b>: click a category to mark the provider preferred for it (★). Analysts use it first for that data.</li>
+    <li><b>Calls per run</b>: a cap, for per-use or rate-limited plans.</li>
+    <li><b>Settings</b>: only what differs between setups, e.g. an MCP server's address. Keys and IB Gateway's host and port stay in <code>.env</code>; the card shows whether each is set.</li>
+    <li><b>Test</b>: one call per function with AAPL (or an MCP server's tool list).</li>
+    <li><b>Problems seen in use</b>: calls a provider refused as not on your plan are noted on its card. Plans change; this tells you to check yours.</li>
+    <li><b>Advanced</b>: the provider's individual functions, their notes and how long results are reused.</li>
   </ul>
-  <p>At run time each member gets its categories' sources from the switched-on connections, in that order, and is told to use the first one that has the data, falling back to the next only if it fails or lacks it. A connection that isn't ready (no key, IB Gateway not running) is skipped, so the next one takes over. Example: move Interactive Brokers above Yahoo Finance in Price history to prefer IBKR's bars.</p>
-  <p><b>Scanners</b> is a category too, but each scanner picks individual sources from it (Scanners → Config → <b>Data sources</b>): rule-based scans need Yahoo technical snapshot (daily prices) and, when scanning a stock list, Stock lists; IBKR scans need the IBKR scanner, with Yahoo adding indicator columns. A scan stops with a clear message if a source it needs isn't picked or is switched off in the category.</p>
+  <h3 id="data-categories">Data categories</h3>
+  <p>Quotes: equity &amp; ETF, index, futures, forex, crypto · Prices: daily, intraday · Implied volatility (IV, IV rank of a stock, ETF, index or future) · Options: chains, greeks (per contract), order flow &amp; dark pool · Company: fundamentals, SEC filings, insider trades · News · Sentiment · Scanners &amp; stock lists · Brokerage account · Web search (the open web: company sites, regulators, forums, general questions).</p>
+  <p>The table at the bottom of Tools → Providers shows which providers offer each category on your plans. Click a name to rename it.</p>
+  <h3 id="analyst-picks">How the analysts pick providers</h3>
+  <p>Team members and skills use <b>any provider</b> by default. Each run starts with a short catalog of the providers available: categories, freshness on your plan, cost, coverage, what you marked preferred, any cap. The analyst loads the ones that fit the question, with a reason shown in the trace, and only their functions are then sent. It uses a preferred provider for that data, otherwise free or plan-included ones, per-use ones only when nothing else has the data, and says when prices are delayed or end of day.</p>
+  <p>To keep a member or skill to some data, choose <b>Only providers offering these categories</b> (Team → <i>Data it can use</i>; Skills → Config → <i>Data</i>). The Lead Analyst is kept to Scanners &amp; stock lists so that it consults the specialists.</p>
+  <p><b>Scanners</b> pick individual sources from those offering Scanners &amp; stock lists (Scanners → Config → <b>Data sources</b>): rule-based scans need Yahoo technical snapshot (daily prices) and, when scanning a stock list, Stock lists; IBKR scans need the IBKR scanner, with Yahoo adding indicator columns.</p>
   <h3>Built-in providers</h3>
   <table>
-    <tr><th>Provider</th><th>Cost</th><th>Provides</th></tr>
-    <tr><td>Yahoo Finance</td><td><span class="tag t-green">Free</span></td><td>Price history, technical snapshot, fundamentals, option chain (delayed).</td></tr>
-    <tr><td>SEC EDGAR</td><td><span class="tag t-green">Free</span></td><td>Filings, reading a filing's text, Form 4 insider trades. Needs <code>SEC_USER_AGENT</code>.</td></tr>
-    <tr><td>FINRA</td><td><span class="tag t-green">Free</span></td><td>Daily short volume (dark pool short ratio); weekly ATS (dark pool) volume by venue.</td></tr>
-    <tr><td>DuckDuckGo</td><td><span class="tag t-green">Free</span></td><td>Web and news search (titles, links, snippets).</td></tr>
-    <tr><td>Interactive Brokers (IB Gateway)</td><td><span class="tag t-blue">Free with account</span></td><td>Quotes, price bars, option chain with greeks, scanners, account (read-only).</td></tr>
-    <tr><td>Massive.com</td><td><span class="tag t-amber">Paid plan</span></td><td>Quotes, bars, option chain with IV and greeks, news with sentiment, off-exchange prints.</td></tr>
-    <tr><td>Anthropic server tools</td><td><span class="tag t-amber">Paid</span></td><td>Claude web search and web fetch (Claude models only).</td></tr>
-    <tr><td>Bigdata.com</td><td><span class="tag t-amber">Paid plan</span></td><td>News, filings, transcripts (MCP server).</td></tr>
+    <tr><th>Provider</th><th>Cost</th><th>Offers</th></tr>
+    <tr><td>Yahoo Finance</td><td><span class="tag t-green">Free</span></td><td>Daily and intraday prices, fundamentals, option chains (delayed); data for rule scans.</td></tr>
+    <tr><td>SEC EDGAR</td><td><span class="tag t-green">Free</span></td><td>SEC filings, insider trades. Needs <code>SEC_USER_AGENT</code>.</td></tr>
+    <tr><td>FINRA</td><td><span class="tag t-green">Free</span></td><td>Order flow &amp; dark pool: daily short volume, weekly ATS volume (end of day).</td></tr>
+    <tr><td>DuckDuckGo</td><td><span class="tag t-green">Free</span></td><td>Web search, news (titles and snippets).</td></tr>
+    <tr><td>Interactive Brokers (IB Gateway)</td><td><span class="tag t-blue">Free with account</span></td><td>Equity quotes, prices, option chains and greeks (real-time with market data subscriptions, otherwise delayed), scanners, brokerage account (read-only).</td></tr>
+    <tr><td>Massive.com</td><td><span class="tag t-amber">Free or paid plan</span></td><td>Depends on the plan: equity quotes and prices (end of day, delayed or real-time), option chains and greeks, order flow, news and sentiment.</td></tr>
+    <tr><td>Anthropic server tools</td><td><span class="tag t-amber">Charged per use</span></td><td>Web search and fetch (Claude models only).</td></tr>
+    <tr><td>Bigdata.com</td><td><span class="tag t-amber">Paid plan</span></td><td>News, sentiment, SEC filings, fundamentals (MCP server).</td></tr>
   </table>
-  <h3>Settings</h3>
-  <ul>
-    <li><b>Connection:</b> name, kind (<code>mcp</code>, <code>http</code>, <code>tws</code>, <code>none</code>), config, key variable name (the value stays in <code>.env</code>), <b>cost</b> (free / free with account / paid plan; shown as an icon on the connection and its sources), enabled.</li>
-    <li><b>Data source:</b> name, categories (also set from the category, see above), connection, kind (<code>python</code>, <code>claude_server_tool</code>, <code>mcp_server</code>), description, config, <b>notes</b>, enabled.</li>
-    <li><b>Notes</b> describe what a source supports and its limits (e.g. FINRA's fixed lookback). Agents see them with the tool, and skills that use the source get them as a "Data notes" callout.</li>
-  </ul>
-  <h3>Adding a vendor</h3>
-  <p>Put its key in <code>.env</code>, add a connection naming that variable, then add data sources on it. MCP servers need no code; REST APIs need a small built-in Python tool.</p>
+  <p>No built-in provider offers index, futures, forex or crypto quotes, or implied volatility, yet; those categories fill in as providers are added.</p>
+  <h3>Adding a provider</h3>
+  <p>A provider that runs an MCP server: Tools → Providers → <b>Add provider</b>: name, server address, the <code>.env</code> variable that holds its key, cost, and the categories it offers on your plan. Put the key in <code>.env</code>, then <b>Test</b> lists its tools. REST APIs need a small built-in function, so those come as built-in providers with app updates.</p>
   <h3>DuckDuckGo limitations</h3>
   <p>Unofficial (no API key or guarantees), rate-limited by IP, snippets only, variable quality. The app runs one search at a time, at least a second apart, retries rate limits twice, and treats "no results" as a normal answer. It works with any model, including local ones.</p>
 </section>
@@ -485,7 +487,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
   <ol>
     <li>Install IB Gateway (Stable), log in (paper first), and in Configure → Settings → API enable <i>ActiveX and Socket Clients</i>. Keep <i>Read-Only API</i> on.</li>
     <li>If your port isn't 4002 (paper IB Gateway), set <code>IBKR_PORT</code> (4001 live; TWS 7497 paper / 7496 live).</li>
-    <li>Tools → Connections → <i>Interactive Brokers (IB Gateway)</i> shows whether it's reachable.</li>
+    <li>Tools → Providers → <i>Interactive Brokers (IB Gateway)</i> shows whether it's reachable.</li>
   </ol>
   <ul>
     <li><b>Market data:</b> real-time needs IBKR subscriptions; otherwise data is delayed and results say so (<code>IBKR_MARKET_DATA_TYPE=3</code>).</li>
@@ -497,7 +499,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
 
 <section id="unavailable">
   <h2>Unavailable sources prompt</h2>
-  <p>Before a question runs, the app checks the data sources of the team members involved. If some are unavailable (e.g. a missing key, IB Gateway not running), it holds the question and asks in the chat:</p>
+  <p>Before a question runs, the app checks the data sources of team members kept to some data categories (members using any provider pick from what's available, and their catalog says what isn't). If some are unavailable (e.g. a missing key, IB Gateway not running), it holds the question and asks in the chat:</p>
   <ul>
     <li>Grouped by cause, with the impact: <b>high</b> when a specialist has no other working source for that kind of data, <b>low</b> when another covers it.</li>
     <li><b>Continue</b>, <b>Continue and don't ask again in this session</b> (until the set of unavailable sources changes), or <b>Cancel</b>.</li>
@@ -544,7 +546,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
   <ol>
     <li><b>Checks:</b> the unavailable-sources check (held for your decision if needed).</li>
     <li><b>Model:</b> a one-time model for this turn if set (a skill's run), otherwise the session's model, otherwise the Lead Analyst's model. A chosen model without a key or server falls back to the Lead Analyst's model.</li>
-    <li><b>Scope:</b> a skill that names data categories limits its own run to their sources; specialists left without sources aren't offered to the Lead. Follow-ups use the full team.</li>
+    <li><b>Scope:</b> a skill kept to some data categories limits its own run to the providers offering them; specialists left without sources aren't offered to the Lead. Follow-ups use the full team.</li>
     <li><b>Lead loop:</b> the Lead reads the whole session, plus a note with the current date, time and market status, then consults specialists (in parallel when it asks for several at once; a member set to run after the team goes last, with the others' findings) within the <a href="#limits">team limits</a>.</li>
     <li><b>Specialist loops:</b> each specialist calls its data tools; results are cached briefly, compacted and paged (<a href="#tool-results">details</a>); it returns a report.</li>
     <li><b>Answer:</b> the Lead writes the answer, ending with suggested next steps. Everything is saved and traced.</li>
@@ -575,7 +577,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <li><b>Compaction (lossless):</b> JSON lists of similar objects become tables (<code>columns</code> + <code>rows</code>, field names once); empty fields dropped; floats rounded to 4 decimals (4 significant digits below 1); no whitespace. Applied only when smaller.</li>
     <li><b>Paging instead of cutting:</b> results over 16,000 characters (~4,000 tokens) are sent as a first page ending at a line break, with a note on what's left. The agent reads on, or searches the whole result for a keyword, with the <code>read_more</code> tool.</li>
     <li><b>SEC filings:</b> start with a list of the filing's sections; jump with <code>find</code>, continue with <code>offset</code>.</li>
-    <li><b>Short cache:</b> each data tool's results are reused for a time that fits how fast its data changes: 10 seconds for quotes, 1-2 minutes for bars and option chains, 5 minutes for the technical snapshot and news, an hour for fundamentals, insider trades and short volume, a day for a filing's text. Identical requests made at the same time share one fetch. Account data and scanners are never cached; errors aren't kept. Change a source's time in Tools → Data sources → <b>Cache results for</b> (seconds; 0 turns caching off). The starting values are filled in when the app starts and are never overwritten.</li>
+    <li><b>Short cache:</b> each data tool's results are reused for a time that fits how fast its data changes: 10 seconds for quotes, 1-2 minutes for bars and option chains, 5 minutes for the technical snapshot and news, an hour for fundamentals, insider trades and short volume, a day for a filing's text. Identical requests made at the same time share one fetch. Account data and scanners are never cached; errors aren't kept. Change a function's time in Tools → Providers → a provider's <b>Advanced</b> → <b>Results reused for</b> (seconds; 0 turns caching off). The starting values are filled in when the app starts and are never overwritten.</li>
     <li><b>Measured:</b> the trace shows each result's size and the saving. Claude's web search/fetch results are measured but processed by Anthropic, so they can't be paged.</li>
   </ul>
   <p>Full details: <code>docs/tool-results.md</code> in the project.</p>
@@ -639,7 +641,7 @@ cd frontend &amp;&amp; npm install &amp;&amp; npm run dev   # http://localhost:5
     <tr><td>Consult</td><td>The Lead asking a specialist a question.</td></tr>
     <tr><td>Tool call</td><td>An agent requesting data; the app runs it and returns the result.</td></tr>
     <tr><td>Data source</td><td>A tool that provides data (e.g. FINRA daily short volume).</td></tr>
-    <tr><td>Connection</td><td>How to reach a provider; can serve several data sources.</td></tr>
+    <tr><td>Provider</td><td>Where data comes from (e.g. IB Gateway); its plan decides which data categories it offers.</td></tr>
     <tr><td>MCP</td><td>Model Context Protocol: a standard way to connect tool servers.</td></tr>
     <tr><td>Context window</td><td>How much text a model can consider at once, in tokens.</td></tr>
     <tr><td>Effort</td><td>How hard a model works on each answer (Low to Max): more thinking and thoroughness, more time and cost. Picked together with the model, e.g. "Sonnet 5.5 · Medium"; see <a href="#effort">Effort</a>.</td></tr>

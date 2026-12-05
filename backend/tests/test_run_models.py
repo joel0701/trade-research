@@ -60,13 +60,15 @@ def test_skill_sources_limit_its_run_but_not_follow_ups(monkeypatch):
         skill = c.post("/api/skills", json={"slug": "short_check", "name": "Short check",
                                             "prompt_template": "Short interest for {ticker}?",
                                             "params": [{"name": "ticker", "label": "Ticker"}],
-                                            "categories": ["dark_pool"],
+                                            "categories": ["order_flow"],
                                             "lead_model_tool_id": t["haiku"]["id"]}).json()
         r = c.post(f"/api/skills/{skill['id']}/run", json={"params": {"ticker": "CRWV"}}).json()
         send(c, r["session_id"], {"text": r["prompt"]})
         leads = [k for k in fake.calls if "Your team" in k["system"]]
         first = {x["name"] for x in leads[0]["tools"]} - {"read_more"}
-        assert first == {"consult_technical_analyst"}  # only the member with the skill's category
+        # Members that may use the skill's providers (all of them pick from any provider), no others' data.
+        assert "consult_technical_analyst" in first and all(n.startswith("consult_") for n in first)
+        assert "limited to these data sources: FINRA daily short volume, FINRA weekly" in leads[0]["system"]
         n = len(leads)
         send(c, r["session_id"], {"text": "And the fundamentals?"})
         follow = [k for k in fake.calls if "Your team" in k["system"]][n:]

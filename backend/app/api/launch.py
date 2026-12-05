@@ -129,7 +129,7 @@ async def run_skill(skill_id: int, body: SkillRun, db: Session = Depends(get_ses
     scr = db.get(Screener, skill.screener_id) if skill.screener_id else None
     if skill.screener_id and scr is None:
         raise HTTPException(422, "This skill's scanner was deleted. Pick another scanner or none in Skills.")
-    # The skill's data categories (none: the full team's), as sources in priority order, for its run only.
+    # The skill's data categories (none: the full team's): the providers offering them, for its run only.
     from app.data_categories import Resolver
     scope = Resolver(db).tool_ids(skill.categories) if skill.categories else []
     notes = data_notes(db, scope)
@@ -229,19 +229,19 @@ def scanner_options() -> dict[str, Any]:
             "locations": [{"code": k, "label": v} for k, v in LOCATIONS.items()]}
 
 
-# What each kind of scan needs from the Scanners data category (source slug -> what it does).
+# What each kind of scan needs from the Scanners category (source slug -> what it does).
 SCAN_NEEDS = {"rules": {"technical_snapshot": "daily prices for each ticker"},
               "ibkr": {"ibkr_gw_scanner": "the IBKR market scan"}}
 
 
 def scanner_sources(scr: Screener) -> set[str]:
-    """Slugs of the sources this scanner may use: picked on the scanner, and enabled in the Scanners
-    category (connection switched on there, source and connection enabled)."""
+    """Slugs of the sources this scanner may use: picked on the scanner, offering the Scanners category on
+    your plan, and switched on (source and provider)."""
     from app.data_categories import SCANNERS, Resolver
     from app.db import engine
 
     with Session(engine) as db:
-        allowed = {t.id: t.slug for _, ts in Resolver(db).resolve([SCANNERS]) for t in ts}
+        allowed = {t.id: t.slug for t in Resolver(db).sources([SCANNERS], kinds=None)}
     return {allowed[i] for i in scr.tool_ids or [] if i in allowed}
 
 
@@ -254,8 +254,8 @@ def check_scanner_sources(scr: Screener, uses_list: bool = False) -> set[str]:
     missing = [what for slug, what in need.items() if slug not in have]
     if missing:
         raise HTTPException(422, f"Scanner {scr.name} can't run: it needs a source for {' and '.join(missing)}. "
-                                 "Pick one under the scanner's Data sources, and check it's switched on in "
-                                 "Tools → Data sources → Scanners.")
+                                 "Pick one under the scanner's Data sources, and check its provider is switched on in "
+                                 "Tools → Providers.")
     return have
 
 

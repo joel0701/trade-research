@@ -37,13 +37,11 @@ def test_scanner_session_questions_use_full_team_and_preflight_like_research(mon
         r = c.post(f"/api/screeners/{sc['id']}/run").json()
         chat = c.get(f"/api/sessions/{r['session_id']}").json()
         assert chat["tool_scope"] is None and fake.calls == []  # results only: nothing ran yet
-        # Your question is checked like any research question: EDGAR isn't set up, so it asks first.
+        # Your question runs like any research question (members pick from the available providers).
         ev = events(c, r["session_id"], {"text": "What's driving CRWV?"})
-        assert ev[0]["type"] == "confirm_needed" and any("EDGAR" in i["tool"] for i in ev[0]["items"])
-        ev = events(c, r["session_id"], {"text": "What's driving CRWV?", "proceed": ev[0]["fingerprint"]})
         assert ev[-1]["type"] == "done"
         msgs = c.get(f"/api/sessions/{r['session_id']}").json()["messages"]
-        assert [m["role"] for m in msgs] == ["user", "assistant", "notice", "user", "assistant"]
+        assert [m["role"] for m in msgs] == ["user", "assistant", "user", "assistant"]
         assert msgs[0]["text"].startswith("Run scanner **IBKR: top % gainers**") and msgs[1]["model"] == "IBKR scanner"
         # The Lead saw the scan results before your question, and had the whole team.
         lead = next(k for k in fake.calls if "Your team" in k["system"])
@@ -76,24 +74,26 @@ def test_scope_limits_team_and_gives_unheld_sources_to_lead(monkeypatch):
     monkeypatch.setattr(python_tools.PYTHON_TOOLS["technical_snapshot"], "fn", fake_snapshot)
     with TestClient(app) as c:
         t = ids(c)
-        # technical_snapshot comes with Price history and Scanners; FINRA ATS (Dark pool) with nobody's here -> Lead.
+        # The Technical Analyst limited to daily prices holds technical_snapshot only; members that pick from
+        # any provider hold both scoped sources.
         tech = next(r for r in c.get("/api/team").json() if r["slug"] == "technical_analyst")
-        c.put(f"/api/team/{tech['id']}", json={"categories": ["price_history"]})
+        c.put(f"/api/team/{tech['id']}", json={"categories": ["price_daily"]})
         try:
             sid = c.post("/api/sessions", json={}).json()["id"]
             c.patch(f"/api/sessions/{sid}", json={"tool_scope": [t["technical_snapshot"], t["finra_ats_weekly"]]})
             assert events(c, sid, {"text": "How does NVDA look?"})[-1]["type"] == "done"
             lead_call = next(k for k in fake.calls if "Your team" in k["system"])
             tool_names = {d["name"] for d in lead_call["tools"]}
-            # Only specialists holding a scoped source (via Price history or Scanners); FINRA ATS -> Lead.
-            assert tool_names - {"read_more"} == {"consult_technical_analyst", "consult_strategy_optimizer",
-                                                  "consult_sector_mapper", "technical_snapshot", "finra_ats_weekly"}
+            # Specialists holding a scoped source; FINRA is held by them, so the Lead doesn't get it (it keeps
+            # technical_snapshot, which its Scanners category gives it).
+            assert "consult_technical_analyst" in tool_names and "consult_finance_analyst" in tool_names
+            assert "finra_ats_weekly" not in tool_names
             assert "limited to these data sources" in lead_call["system"]
             spec_call = next(k for k in fake.calls if k["model"] == "claude-sonnet-5-5")
             assert {d["name"] for d in spec_call["tools"]} - {"read_more"} == {"technical_snapshot"}
             # Role settings themselves are untouched.
             assert next(r for r in c.get("/api/team").json() if r["slug"] == "technical_analyst")["categories"] \
-                == ["price_history"]
+                == ["price_daily"]
         finally:
             c.put(f"/api/team/{tech['id']}", json={"categories": tech["categories"]})
 

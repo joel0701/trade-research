@@ -35,13 +35,13 @@ def _sources(db: Session, ids: list[int]) -> list[dict[str, str]]:
 
 
 def _categories(db: Session, cats: list[str]) -> list[dict[str, Any]]:
-    """The skill's data categories with their sources in priority order (and the sources' notes)."""
+    """The skill's data categories with the providers offering them (the analysts pick among these)."""
     if not cats:
         return []
     from app.data_categories import Resolver
 
-    return [{"category": cat.label, "sources_in_priority_order": [{"name": t.name, "notes": t.notes} for t in ts]}
-            for cat, ts in Resolver(db).resolve(cats)]
+    r = Resolver(db)
+    return [{"category": r.label(c), "providers": [p.name for p in r.providers(c)]} for c in cats]
 
 
 def _model_name(db: Session, model_id: int | None) -> str:

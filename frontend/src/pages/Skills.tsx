@@ -51,7 +51,7 @@ function SkillOverview({ skill, models, leadDefault, scanners, onSaveSummary }: 
             {model && !model.available && <span className="error small"> · not available</span>}</p>
           <p className="muted small">Writes the skill's answer. Follow-up questions use the Research default. You can pick
             another model when you run it.</p>
-          <p className="muted small">Data: {sources.length ? sources.join(", ") : "the full team's data categories"}.</p>
+          <p className="muted small">Data: {sources.length ? sources.join(", ") : "the team's usual providers"}.</p>
         </section>
       </div>
       <SummaryCard kind="skill" item={skill} onSave={onSaveSummary} />
@@ -197,14 +197,13 @@ export default function Skills() {
                 High or above suits multi-step analyses. Specialists keep their own settings, and follow-up questions use
                 the Research default.</p>
             </Section>
-            <Section tone="teal" icon={<Database />} title="Data categories" hint="for the skill's run only">
+            <Section tone="teal" icon={<Database />} title="Data" hint="for the skill's run only">
               <p className="muted small">
-                The skill's run uses only these categories' sources, in each category's priority order, and the sources'
-                notes (limits such as a fixed lookback) are added to the prompt as a callout. Follow-up questions use the
-                full team.
-                {(draft.categories ?? []).length === 0 && <strong> None chosen: the full team's categories are used.</strong>}
+                Limit the skill's run to providers offering some categories; their sources' notes (limits such as a
+                fixed lookback) are then added to the prompt as a callout. Follow-up questions use the full team.
               </p>
-              <CategoryPicker value={draft.categories ?? []} onChange={(categories) => set({ categories })} />
+              <CategoryPicker value={draft.categories ?? []} onChange={(categories) => set({ categories })}
+                              anyLabel="The team's usual providers" />
             </Section>
             <div className="cfg-actions">
               {crud.error && <p className="error">{crud.error}</p>}

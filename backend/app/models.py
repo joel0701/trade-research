@@ -56,6 +56,15 @@ class Connection(SQLModel, table=True):
     # "paid" (needs a paid plan or usage billing), "" (not set). Its data sources show the same icon.
     pricing: str = ""
     enabled: bool = True
+    # Provider settings (Tools → Providers; see app.providers). plan: your plan's slug ("" = the first
+    # plan, "custom" = custom_categories). custom_categories: category -> freshness for Custom.
+    # preferred: categories this provider is preferred for. max_calls_per_run: a cap on calls to it in
+    # one run (None = no cap). issues: problems seen in use, {function slug: {count, last, message}}.
+    plan: str = ""
+    custom_categories: dict[str, str] = Field(default_factory=dict, sa_column=Column(JSON))
+    preferred: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    max_calls_per_run: int | None = None
+    issues: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
 
 
 class Tool(SQLModel, table=True):
@@ -97,8 +106,8 @@ class Role(SQLModel, table=True):
     model_tool_id: int | None = Field(default=None, foreign_key="tool.id")
     system_prompt: str = ""
     tool_ids: list[int] = Field(default_factory=list, sa_column=Column(JSON))
-    # The data categories this member can use (DataCategory slugs). At run time it gets the sources of
-    # each category's enabled connections, in the category's priority order. tool_ids is no longer used.
+    # Limits this member to providers offering these data categories (app.providers.CATEGORIES); empty =
+    # any provider. The member picks providers from a catalog at run time. tool_ids is no longer used.
     categories: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     max_iterations: int = 12
     # Effort for this member's runs (low, medium, high, xhigh, max; the Lead also "auto": chosen per
@@ -348,12 +357,8 @@ class UsageRecord(SQLModel, table=True):
 
 
 class DataCategory(SQLModel, table=True):
-    """A data category (Tools → Data sources): what kind of data, and which connections supply it.
-
-    connections: the category's connections in priority order, [{"connection_id": int, "enabled": bool}];
-    each contributes its data sources tagged with this category (Tool.capabilities). Team members and
-    skills pick categories, and use the enabled connections' sources in this order. Synced at startup
-    and whenever sources change (app.data_categories.sync)."""
+    """A data category's name (renamable) and order; what it means is fixed (app.providers.CATEGORIES).
+    connections is no longer used (categories ordered their connections before providers)."""
 
     slug: str = Field(primary_key=True)
     label: str

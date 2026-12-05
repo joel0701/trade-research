@@ -62,7 +62,7 @@ function ProfileMenu() {
           {item("/usage", <UsageIcon />, "Usage", "Sessions, models and estimated cost")}
           <div className="menu-sep">Workspace</div>
           {item("/team", <Users />, "Team", "The Lead Analyst and specialists")}
-          {item("/tools", <Wrench />, "Tools", "Data sources, connections, models")}
+          {item("/tools", <Wrench />, "Tools", "Providers, models, stock lists")}
           <div className="menu-sep" />
           <button role="menuitem" className="menu-item" onClick={toggleTheme}>
             <span className="menu-icon">{theme === "dark" ? <Sun /> : <Moon />}</span>

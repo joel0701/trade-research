@@ -43,9 +43,8 @@ export default function Team() {
                                value={r.final_effort ?? null} onChange={(final_effort) => set({ final_effort })} />
           )}
           <Field label="System prompt" value={r.system_prompt} onChange={(system_prompt) => set({ system_prompt })} multiline rows={8} />
-          <label>Data categories it can use</label>
-          <CategoryPicker value={r.categories ?? []} onChange={(categories) => set({ categories })}
-                          hint="sources that aren't ready are skipped" />
+          <label>Data it can use</label>
+          <CategoryPicker value={r.categories ?? []} onChange={(categories) => set({ categories })} />
           <label>Max tool-use iterations per run</label>
           <input type="number" value={r.max_iterations} onChange={(e) => set({ max_iterations: Number(e.target.value) })} />
           <Toggle label="Lead Analyst (only one member should be the Lead)" value={r.is_lead} onChange={(is_lead) => set({ is_lead })} />

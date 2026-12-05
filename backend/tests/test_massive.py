@@ -100,7 +100,7 @@ def test_massive_connection_and_sources_seeded(monkeypatch):
         conn = next(x for x in c.get("/api/connections").json() if x["slug"] == "massive")
         tools = {t["slug"]: t for t in c.get("/api/tools").json() if t["connection_id"] == conn["id"]}
         assert set(tools) == {"massive_quote", "massive_bars", "massive_option_chain", "massive_news", "massive_offexchange"}
-        assert tools["massive_offexchange"]["capabilities"] == ["dark_pool"]
+        assert tools["massive_offexchange"]["capabilities"] == ["order_flow"]
         status = {s["id"]: s for s in c.get("/api/tools-status").json()}
         assert status[tools["massive_quote"]["id"]]["reason"] == "set MASSIVE_API_KEY in .env"
         monkeypatch.setenv("MASSIVE_API_KEY", "mk")

@@ -46,8 +46,10 @@ def test_mock_mode_runs_full_flow_for_free(monkeypatch):
         assert all(r["usage"].get("input_tokens", 0) == 0 for r in runs)
         # The "technically" question went to the Technical Analyst, which really called a data tool.
         tech = next(r for r in runs if r["role_slug"] == "technical_analyst")
-        assert tech["tool_calls"] and tech["tool_calls"][0]["name"] in {"price_history", "technical_snapshot"}
-        assert tech["tool_calls"][0]["input"] == {"ticker": "NVDA"} and "123.4" in answer["text"]
+        # It picks providers from its catalog first, then calls a data tool.
+        assert tech["tool_calls"][0]["name"] == "use_providers"
+        assert tech["tool_calls"][1]["name"] in {"price_history", "technical_snapshot"}
+        assert tech["tool_calls"][1]["input"] == {"ticker": "NVDA"} and "123.4" in answer["text"]
         # Follow-ups work too.
         assert ask(c, sid, "And AMD?")[-1]["type"] == "done"
 

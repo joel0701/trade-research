@@ -201,12 +201,14 @@ def models() -> list[dict]:
 
 @app.get("/api/capabilities")
 def capabilities() -> list[dict]:
-    """Data categories, in display order, with their names as set in Tools → Data sources."""
+    """Data categories, in display order, with their names as set in Tools → Providers."""
     from app.data_categories import categories, sync
+    from app.providers import CATEGORIES
 
     with Session(engine) as db:
         sync(db)
-        return [{"slug": c.slug, "label": c.label, "hint": c.hint} for c in categories(db)]
+        return [{"slug": c.slug, "label": c.label, "hint": c.hint,
+                 "group": CATEGORIES.get(c.slug, {}).get("group", "Other")} for c in categories(db)]
 
 
 @app.get("/api/tools-status")

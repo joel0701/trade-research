@@ -36,7 +36,7 @@ React UI (Vite)  ──/api──►  FastAPI
 - **Data tool results are cached briefly** (`backend/app/tools/cache.py`): seconds for quotes, minutes for
   bars and option chains, an hour or more for fundamentals and filings. Specialists asking for the same data
   in one question, or a follow-up asking again, share one fetch. Account data and scanners aren't cached.
-  Each built-in source's time is its `cache_seconds` setting (Tools → Data sources → *Cache results for*;
+  Each built-in source's time is its `cache_seconds` setting (Tools → Providers → a provider's *Advanced* → *Results reused for*;
   0 turns it off), filled in at startup with a starting value and never overwritten after that.
 - **Stop** (the square button that replaces Send while a question runs, or Esc in the box) stops the Lead
   and any specialists still working. Finished specialist reports and tool results stay in the trace, the
@@ -107,7 +107,7 @@ Use a scanner to find candidates, and a skill to reason about them.
 | **Purpose** | Surfaces tickers that match rules or filters: price action, volume, options metrics | Packages repeatable reasoning or a research workflow (evaluate setups, compare candidates, format research) for the AI team to run on demand |
 | **How it runs here** | IBKR's market scanners (via IB Gateway) or the rule engine over Yahoo data. **No AI model runs and nothing is charged**; you get a results table and suggested questions | The Lead Analyst runs the skill's prompt with the **skill's model**, consulting specialists and data sources as needed. Its answer ends with suggested next steps |
 | **Speed & data** | Fast, mechanical filtering across a large universe of stocks | Slower; depends on the model and the connected data sources. Better at context, synthesis and multi-step logic than raw filtering |
-| **Customization** | Predefined scan types, filters and JSON rules (Scanners page) | A natural-language prompt template with fields, a model, and optionally the data categories it may use (Skills page) |
+| **Customization** | Predefined scan types, filters and JSON rules (Scanners page) | A natural-language prompt template with fields, a model, and optionally the data categories it's kept to (Skills page) |
 | **Cost & control** | Free; only surfaces matches. It never acts on its own | Costs whatever its model costs. Can call tools and consult specialists, within the app's guardrails: data access is read-only and order placement is always blocked |
 
 **Using them together:**
@@ -125,12 +125,12 @@ Use a scanner to find candidates, and a skill to reason about them.
 | Screen | What it controls |
 |---|---|
 | **Tools** | Models (model id, effort levels offered, max tokens, refusal fallbacks), built-in Python functions, Claude web search/fetch, MCP servers |
-| **Team** (Profile menu) | The Lead Analyst and the specialists: each one's model, system prompt, data categories, iteration limit; which one is the Lead |
+| **Team** (Profile menu) | The Lead Analyst and the specialists: each one's model, system prompt, data it can use (any provider, or some categories), iteration limit; which one is the Lead |
 | **Tools → Stock lists** | Named ticker lists: S&P 500 (SPY), Nasdaq-100 (QQQ), Dow 30 (DIA), Dow Jones U.S. Dividend 100 (SCHD) built in, or your own. Main source: the ETF's official holdings file (CSV, Excel or HTML); backup: a Wikipedia table. **Find source** finds and verifies both from the ETF symbol (cheapest Claude model with web search for the ETF file; free Wikipedia search for the backup). Refresh schedule per list (daily/weekly/monthly/manual); refreshed only when used and due, with no AI cost. The Lead's stock list tool lets questions and skills use them |
 | **Trash** (profile menu) | Sessions deleted in Research go here (also the trash icon in the header). Review a session's conversation, restore it, or delete it permanently; search titles and text, filter by days since deleted or last active, and bulk restore or delete. Shows about how much of the database Trash uses, and a **Compact database** button when deleted data leaves unused space in the file |
 | **Header memory chip** | RAM the app uses right now (backend, helpers it started, the frontend dev server), refreshed every 10 seconds; click for the breakdown, including this browser tab's JavaScript memory in Chrome/Edge |
 | **Usage** (profile menu) | Every Research session (prompt, skill or scanner): created, last response, estimated cost and model ("Multiple" with a per-model cost tooltip). Filter, sort and export CSV. Rows are kept when a session goes to Trash or is deleted permanently |
-| **Skills** | Prompt templates with parameters, e.g. `{ticker}` (a parameter with `"options": [...]` is a dropdown when you run it, with an optional `"help"` line); optional data categories; the model the skill runs with. **Overview** tab: inputs, model and a **Summary** of the approach (data, method, criteria, weighting) and the output, drafted by Save as skill or generated on request (optionally from a Research conversation); **Config** tab: the settings |
+| **Skills** | Prompt templates with parameters, e.g. `{ticker}` (a parameter with `"options": [...]` is a dropdown when you run it, with an optional `"help"` line); optionally the data categories its run is kept to; the model the skill runs with. **Overview** tab: inputs, model and a **Summary** of the approach (data, method, criteria, weighting) and the output, drafted by Save as skill or generated on request (optionally from a Research conversation); **Config** tab: the settings |
 | **Scanners** | Rule-based (a stock list such as the S&P 500, plus extra tickers, or a custom list; + rules) or IBKR market scanner (one built in for each of IBKR's 16 scan types) (scan type, market, price/volume/market-cap filters, optional rules); sort. A run only scans and shows the results (no AI model, no cost); you then ask about them. **Overview** tab: run inputs and defaults, skills built on it, and a generated or written **Summary**; **Config** tab: the settings |
 
 **Scanners only scan.** Running one shows the results table, with suggested questions about the
@@ -247,29 +247,49 @@ data tools. A model without tool calling still answers, but on its own, without 
 Local models are slower than hosted ones, and specialists run in parallel, so smaller models (7-14B)
 suit specialists best on a laptop.
 
-### Data sources and connections
+### Providers and data categories
 
-**Tools → Connections** holds how to reach each provider (endpoint and the name of the `.env`
-variable with its key). **Tools → Data sources** lists what each connection provides, grouped by
-category: real-time quotes, price history, option chains, fundamentals, SEC filings, insider trading,
-dark pool, news, web search, brokerage, Scanners. One connection can serve several sources: the
-IB Gateway connection backs *IBKR quote*, *price bars*, *option chain*, *scanner* and
-*account (read-only)*, and sources on one MCP connection share one session.
+**Tools → Providers** lists where the team's data comes from: Yahoo Finance, SEC EDGAR, FINRA,
+DuckDuckGo, Claude web search, IB Gateway, Massive.com, Bigdata.com, and any MCP server you add. A
+provider is app plumbing (how to reach the vendor, which `.env` variable holds its key), so you
+don't edit it. Each card shows whether it's ready, its cost, the **data categories** it offers and
+how fresh the prices are, and lets you:
 
-**Data categories.** Team members and skills pick **data categories**, not sources (Team → *Data
-categories it can use*; Skills → Config → *Data categories*). Each category is defined at the top of
-**Tools → Data sources**: its name (renamable) and the connections that supply it, each switched on or
-off (e.g. off for an expired subscription), in **priority order**. Open a connection to tick which of its
-sources belong to the category, or add another connection. At run time a member gets, for each of its
-categories, the sources of the switched-on connections in that order, and is told to use the first
-that has the data and fall back to the next only if it fails or lacks it; a connection that isn't
-ready (no key, gateway not running) is skipped, so the next takes over. Example: put Interactive
-Brokers above Yahoo Finance in Price history to prefer IBKR bars. See `backend/app/data_categories.py`.
+- pick **your plan**: what's included depends on it (e.g. Massive's free plan: end-of-day stock
+  prices, no options; IBKR without market data subscriptions: delayed). **Custom** lets you tick
+  what your plan includes, for plans the app doesn't know;
+- switch it **on or off** (e.g. an expired subscription);
+- mark it **preferred** for some of its categories;
+- cap its **calls per run** (for per-use or rate-limited plans);
+- change the few settings that differ between setups (an MCP server's address); keys and IB Gateway's
+  host and port stay in `.env` and are shown as set or not set;
+- **Test** it: one call per function with AAPL (or an MCP server's tool list);
+- see **problems seen in use**: calls refused as "not on your plan" (403, not entitled…) are
+  recorded on the card, so you know to check your plan.
 
-**Scanners** is a category too: each scanner picks individual sources from it (Scanners → Config →
+**Data categories** are the standard kinds of data, grouped: quotes (equity & ETF, index, futures,
+forex, crypto), historical prices (daily, intraday), implied volatility (IV, IV rank of a stock, ETF,
+index or future), options (chains, greeks, order flow & dark pool), company (fundamentals, SEC
+filings, insider trades), news and sentiment, and scanners & stock lists, brokerage account and web
+search. The app maps each built-in provider's functions to categories, and the plan decides which it
+offers. The table at the bottom of Tools → Providers shows which providers offer each category;
+click a name to rename it.
+
+**The analyst picks the providers.** Team members and skills use **any provider** by default (Team →
+*Data it can use*; Skills → Config → *Data*). At run time a member with three or more providers first
+gets a short catalog (each provider's categories, freshness on your plan, cost, coverage, preferred
+categories and cap) and loads the providers that fit the question with `use_providers`, giving a
+reason shown in the trace; only those providers' functions are then sent. It's told to use a
+preferred provider for that data, otherwise free or plan-included ones, and per-use ones only when no
+other has the data, and to say when prices are delayed or end of day. Select **Only providers
+offering these categories** to keep a member or skill to some data (the Lead is kept to Scanners &
+stock lists, so it consults the specialists). See `backend/app/providers.py` and
+`backend/app/data_categories.py`.
+
+**Scanners** pick individual sources from those offering Scanners & stock lists (Scanners → Config →
 *Data sources*): rule-based scans need Yahoo technical snapshot (daily prices) and, when scanning a
 list, Stock lists; IBKR scans need the IBKR scanner (Yahoo adds indicator columns). A scan stops with
-a clear message if a source it needs isn't picked or is switched off in the category.
+a clear message if a source it needs isn't picked or its provider is switched off.
 
 Built in: Yahoo Finance (free, delayed), DuckDuckGo, Claude web search/fetch, and **SEC EDGAR**
 (free): recent filings, reading a filing's text, and Form 4 insider trades. EDGAR needs
@@ -283,17 +303,16 @@ Built in: Yahoo Finance (free, delayed), DuckDuckGo, Claude web search/fetch, an
 with IV and Greeks, news with sentiment, and off-exchange prints (trades reported to FINRA TRFs,
 i.e. dark pool and internalized volume). What each returns depends on your Massive plan.
 
-Each connection has a **Cost** setting (free, free with an account, or paid plan), shown as an
-icon on the connection and on every data source it serves.
+Each function has **Notes**: what it supports and its limits (e.g. FINRA short volume's fixed
+60-trading-day lookback), shown under a provider's *Advanced*. Agents see the notes (and the
+freshness on your plan) with the tool, and skills and scanners limited to some categories get their
+sources' notes as a **Data notes** callout in their prompt. Don't add a skill field for something a
+source fixes; put it in the source's notes instead.
 
-Each data source has **Notes**: what it supports and its limits (e.g. FINRA short volume's fixed
-60-trading-day lookback). Agents see the notes with the tool, and skills and scanners that use a
-source get its notes as a **Data notes** callout in their prompt. A skill can name the data categories
-it uses (Skills → *Data categories*); its run then uses only those categories' sources. Don't add a
-skill field for something a source fixes; put it in the source's notes instead.
-
-Sources that aren't set up are marked in Tools and Team. **Before a question runs**, the app
-checks every source assigned to the active team members; if any are unavailable it holds the question and
+Providers that aren't set up are marked in Tools → Providers, and an analyst's catalog lists them as
+not available right now. **Before a question runs**, the app checks the sources of team members
+limited to some categories (those using any provider pick from what's available); if any are
+unavailable it holds the question and
 asks in the chat whether to continue, grouped by cause, with the impact: *high* when a specialist has no
 other working source for that kind of data, *low* when another source covers it. You can continue,
 continue without being asked again in that session (until the set of unavailable sources changes),
@@ -303,9 +322,12 @@ are then analysed, and follow-up questions answered, like any research question,
 **Order placement is always blocked**: any MCP tool that places, changes or cancels orders, or
 moves money, is never exposed to the agents (`TRADING_TOOL` in `backend/app/tools/registry.py`).
 
-To add a vendor (e.g. a dark pool feed): put its key in `.env`, add a Connection naming that
-variable, then add Data sources on it. MCP servers work with no code; REST APIs need a small
-built-in Python tool.
+To add a vendor that runs an MCP server: Tools → Providers → **Add provider** (name, server address,
+the `.env` variable holding its key, cost, and the categories it offers on your plan), then put the key
+in `.env` and use **Test** to list its tools. A REST API needs a small built-in Python function, so
+those arrive as built-in providers with app updates.
+
+The build before providers is tagged `pre-providers` (commit `3061ddd`) in case it's needed again.
 
 ### Interactive Brokers (IB Gateway)
 
@@ -315,7 +337,7 @@ your computer through the TWS API, with one read-only connection that reconnects
 1. Install IB Gateway (Stable) from interactivebrokers.com, log in (paper first), and in
    Configure → Settings → API enable *ActiveX and Socket Clients*; keep *Read-Only API* on.
 2. If your port isn't 4002 (paper IB Gateway), set `IBKR_PORT` in `.env` (4001 live; TWS 7497/7496).
-3. Tools → Connections → *Interactive Brokers (IB Gateway)* shows whether it's reachable.
+3. Tools → Providers → *Interactive Brokers (IB Gateway)* shows whether it's reachable.
 
 Sources: quote, price bars, option chain with model IV and Greeks, and account (balances,
 positions with P&L, open orders; read-only). Real-time data needs IBKR market data subscriptions;
@@ -359,8 +381,9 @@ reduce quality. By default every Lead may consult each specialist up to twice an
 
 ## Data sources
 
-Built-in market data uses Yahoo Finance via `yfinance`: free and good enough for research, but
-delayed and unofficial. Use the IBKR MCP server for real-time quotes and options data.
+Without setup, market data comes from Yahoo Finance via `yfinance`: free and good enough for research,
+but delayed and unofficial. For real-time quotes and options data, use IB Gateway with market data
+subscriptions or a Massive.com plan that includes them, and pick that plan in Tools → Providers.
 
 ## Roadmap
 

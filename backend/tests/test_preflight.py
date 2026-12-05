@@ -11,6 +11,22 @@ from app.models import Message
 from app.tools import ibkr_gateway
 from tests.test_orchestrator import FakeClient
 
+import pytest
+
+# Members limited to some categories are checked; those that pick from all providers aren't.
+FOCUS = {"finance_analyst": ["sec_filings", "fundamentals"], "technical_analyst": ["price_daily", "price_intraday"]}
+
+
+@pytest.fixture(autouse=True)
+def focused_members():
+    with TestClient(app) as c:
+        team = {r["slug"]: r for r in c.get("/api/team").json()}
+        for slug, cats in FOCUS.items():
+            c.put(f"/api/team/{team[slug]['id']}", json={"categories": cats})
+        yield
+        for slug in FOCUS:
+            c.put(f"/api/team/{team[slug]['id']}", json={"categories": team[slug]["categories"]})
+
 
 def system_notes(call):
     """The text of the system messages sent with a call (per-question notes)."""

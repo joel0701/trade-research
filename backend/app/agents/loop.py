@@ -129,8 +129,6 @@ async def run_agent(
         "system": system,
         "cache_control": {"type": "ephemeral"},  # cache the growing conversation prefix
     }
-    if toolbox.definitions:
-        params["tools"] = toolbox.definitions
     if model.effort:
         params["output_config"] = {"effort": model.effort}
     if model.show_thinking:
@@ -141,6 +139,8 @@ async def run_agent(
         params["fallbacks"] = model.fallbacks
 
     for _ in range(min(max_iterations, MAX_LOOP_ITERATIONS)):
+        if toolbox.definitions:  # tools can be added during the run (providers an analyst picked)
+            params["tools"] = list(toolbox.definitions)
         api_messages, message_effort = to_claude_messages(strip_vendor_extra(messages), model.model_id)
         request_betas = betas + ([MESSAGE_EFFORT_BETA] if message_effort else [])
         if request_betas:

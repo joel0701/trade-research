@@ -67,10 +67,11 @@ export default function SkillDraftDialog({ sessionId, models, onClose, onSaved }
                    onChange={(prompt_template) => set({ prompt_template })} multiline rows={7} />
             <JsonField label='Fields: [{"name", "label", "default"}], optional "options": [...] and "help"' value={draft.params}
                        onChange={(params) => set({ params })} rows={5} />
-            <label>Data categories this skill uses</label>
-            <p className="muted small">Pre-selected from the sources this conversation used. The sources' notes are added
-              to the prompt when it runs. None = the full team's categories. Follow-up questions always use the full team.</p>
-            <CategoryPicker value={draft.categories ?? []} onChange={(categories) => set({ categories })} />
+            <label>Data this skill uses</label>
+            <p className="muted small">Pre-selected from the data this conversation used. The sources' notes are added
+              to the prompt when it runs. Follow-up questions always use the full team.</p>
+            <CategoryPicker value={draft.categories ?? []} onChange={(categories) => set({ categories })}
+                            anyLabel="The team's usual providers" />
             <ModelChoiceSelect models={models} value={{ id: draft.lead_model_tool_id ?? null, effort: draft.effort ?? null }}
                                onChange={(c) => set({ lead_model_tool_id: c.id, effort: c.effort })} onlyAvailable
                                label="Model and effort the skill runs with" hint="follow-up questions use the Research default"

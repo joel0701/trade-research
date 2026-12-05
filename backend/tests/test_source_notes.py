@@ -34,12 +34,12 @@ def test_skill_prompt_has_data_notes_and_scope():
     with TestClient(app) as c:
         t = tools_by_slug(c)
         cats = {x["slug"]: x for x in c.get("/api/data-categories").json()}
-        sources = cats["dark_pool"]["tool_ids"]  # the Dark pool category's sources, in priority order
+        sources = cats["order_flow"]["tool_ids"]  # the providers offering it on your plans
         assert t["finra_short_volume"]["id"] in sources and t["finra_ats_weekly"]["id"] in sources
         skill = c.post("/api/skills", json={"slug": "dark_pool_check", "name": "Dark pool check",
                                             "prompt_template": "Assess dark pool positioning for {ticker}.",
                                             "params": [{"name": "ticker", "label": "Ticker"}],
-                                            "categories": ["dark_pool"]}).json()
+                                            "categories": ["order_flow"]}).json()
         r = c.post(f"/api/skills/{skill['id']}/run", json={"params": {"ticker": "CRWV"}}).json()
         assert r["prompt"].startswith("Assess dark pool positioning for **CRWV**.\n\n> **Data notes**\n")
         assert "> - **FINRA daily short volume:** Daily, posted by 6 pm ET. Lookback is fixed" in r["prompt"]
@@ -64,7 +64,7 @@ def test_skill_draft_preselects_sources_used(monkeypatch):
     with TestClient(app) as c:
         sid = answered_session(c, monkeypatch)  # the technical analyst called technical_snapshot
         draft = c.post(f"/api/sessions/{sid}/skill-draft").json()
-        assert draft["categories"] == ["price_history", "screening"]  # technical_snapshot's categories
+        assert draft["categories"] == ["price_daily", "scanners"]  # technical_snapshot's categories
 
 
 def test_connection_pricing_seeded_and_editable():

@@ -2,7 +2,8 @@
 
 A source the user switched off (source or connection disabled) is a deliberate choice and is
 not reported. Impact is "high" when the role has no other working source for one of the
-source's categories (e.g. no real-time quotes at all), "low" when another source covers it.
+source's categories (e.g. no equity quotes at all), "low" when another source covers it. Members that
+pick from all providers aren't reported: their catalog lists what isn't available and they use the rest.
 """
 import hashlib
 from typing import Any
@@ -18,7 +19,7 @@ def unavailable_report(db: Session, scope: list[int] | None = None) -> dict[str,
     from app.data_categories import Resolver, with_sources
 
     resolver = Resolver(db)
-    # Each member's sources come from its data categories (enabled connections, in order).
+    # Each member's sources: the providers offering its categories (or all providers).
     roles = [with_sources(r, resolver) for r in db.exec(select(Role).where(Role.enabled == True)).all()]  # noqa: E712
     tools = {t.id: t for t in db.exec(select(Tool)).all()}
     conns = {c.id: c for c in db.exec(select(Connection)).all()}
@@ -39,6 +40,8 @@ def unavailable_report(db: Session, scope: list[int] | None = None) -> dict[str,
 
     items = []
     for role in sorted(roles, key=lambda r: (not r.is_lead, r.name)):
+        if not role.categories:
+            continue  # picks from all providers: it's shown which aren't available and uses the others
         ids = list(role.tool_ids) + (orphans if role.is_lead else [])
         assigned = [tools[i] for i in ids if i in tools and tools[i].kind != "model"
                     and (not scope or i in scope)]

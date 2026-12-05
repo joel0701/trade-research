@@ -14,9 +14,9 @@ def test_seeded_config_and_crud():
         gw = ("ibkr_gw_quote", "ibkr_gw_options", "ibkr_gw_account", "ibkr_gw_scanner")
         assert {tools[s]["connection_id"] for s in gw} == {conns["ib_gateway"]["id"]}
         assert tools["ibkr_gw_account"]["capabilities"] == ["brokerage"]
-        assert tools["ibkr_gw_scanner"]["capabilities"] == ["screening"]
+        assert tools["ibkr_gw_scanner"]["capabilities"] == ["scanners"]
         assert "ibkr" not in conns and not any(t.startswith("ibkr_") and not t.startswith("ibkr_gw") for t in tools)
-        assert tools["insider_trades"]["capabilities"] == ["insider_trading"]
+        assert tools["insider_trades"]["capabilities"] == ["insider_trades"]
 
         new = c.post("/api/tools", json={"slug": "x", "name": "X", "kind": "python",
                                          "config": {"function": "fundamentals"}}).json()

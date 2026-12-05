@@ -83,10 +83,44 @@ def load_connections() -> dict[int, Connection]:
         return {c.id: c for c in db.exec(select(Connection)).all()}
 
 
+# An analyst with at least this many providers picks the ones it needs from a catalog first; only
+# those providers' functions are then loaded (fewer tools in each request, better choices).
+LAZY_MIN_PROVIDERS = 3
+USE_PROVIDERS = "use_providers"
+# Errors that mean "not on your plan" (recorded on the provider's card).
+NOT_ENTITLED = re.compile(r"not entitled|not authori[sz]ed|no market data permissions|subscription|upgrade (your )?plan"
+                          r"|\b40[13]\b|forbidden|permission", re.I)
+
+
+def record_issue(conn_id: int, function: str, message: str) -> None:
+    """Note a "not on your plan" kind of failure on the provider (Tools → Providers shows it)."""
+    from datetime import datetime, timezone
+
+    from app.db import engine
+
+    try:
+        with Session(engine) as db:
+            conn = db.get(Connection, conn_id)
+            if conn is None:
+                return
+            issues = dict(conn.issues or {})
+            prev = issues.get(function) or {}
+            issues[function] = {"count": int(prev.get("count", 0)) + 1, "message": message[:300],
+                                "last": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+            conn.issues = issues
+            db.add(conn)
+            db.commit()
+    except Exception:
+        log.exception("Couldn't record a provider issue")
+
+
 class Toolbox:
-    def __init__(self, tools: list[Tool], connections: dict[int, Connection] | None = None):
+    def __init__(self, tools: list[Tool], connections: dict[int, Connection] | None = None,
+                 lazy: bool | None = None):
         self._requested = [t for t in tools if t.kind != "model"]
         self._connections = connections
+        self._lazy = lazy  # None: when there are LAZY_MIN_PROVIDERS or more providers
+        self._conns: dict[int, Connection] = {}
         self.definitions: list[dict[str, Any]] = []
         self.executors: dict[str, Executor] = {}
         self.skipped: list[tuple[str, str]] = []  # (tool name, reason) for the trace/logs
@@ -95,14 +129,25 @@ class Toolbox:
         # Tools that run after the step's other calls finish (e.g. a specialist that builds on the others'
         # findings). See run_calls.
         self.deferred: set[str] = set()
+        self.pending: dict[str, list[Tool]] = {}  # provider id -> its functions, not loaded yet (catalog)
+        self.loaded: list[str] = []  # providers loaded from the catalog, in order
+        self._origin: dict[str, tuple[int | None, str]] = {}  # tool name -> (connection id, source slug)
+        self._calls: dict[int, int] = {}  # calls per connection this run (for max_calls_per_run)
 
     def add(self, definition: dict[str, Any], executor: Executor | None = None) -> None:
         self.definitions.append(definition)
         if executor is not None:
             self.executors[definition["name"]] = executor
 
+    def _conn(self, tool: Tool) -> Connection | None:
+        return self._conns.get(tool.connection_id) if tool.connection_id else None
+
+    def _provider_key(self, tool: Tool) -> str:
+        conn = self._conn(tool)
+        return conn.slug if conn is not None else tool.slug
+
     async def __aenter__(self) -> "Toolbox":
-        conns = self._connections if self._connections is not None else load_connections()
+        self._conns = conns = self._connections if self._connections is not None else load_connections()
         usable = []
         for tool in self._requested:
             ok, why = availability(tool, conns.get(tool.connection_id) if tool.connection_id else None)
@@ -113,6 +158,19 @@ class Toolbox:
         if self.skipped:
             log.info("Skipping unavailable tools: %s", self.skipped)
 
+        groups: dict[str, list[Tool]] = {}
+        for tool in usable:
+            groups.setdefault(self._provider_key(tool), []).append(tool)
+        lazy = self._lazy if self._lazy is not None else len(groups) >= LAZY_MIN_PROVIDERS
+        if lazy and groups:
+            self.pending = groups
+            self.add(self._catalog_definition(), self._use_providers)
+        else:
+            await self._load(usable)
+        self.add(READ_MORE, self._read_more)
+        return self
+
+    async def _load(self, usable: list[Tool]) -> None:
         mcp_groups: dict[tuple[str, int], list[Tool]] = {}
         for tool in usable:
             try:
@@ -130,14 +188,74 @@ class Toolbox:
                 log.exception("Failed to load tool %s", tool.slug)
 
         for (kind, ident), group in mcp_groups.items():
-            conn = conns.get(ident) if kind == "conn" else None
+            conn = self._conns.get(ident) if kind == "conn" else None
             try:
                 await self._add_mcp_group(group, conn)
             except Exception:
                 log.exception("Failed to connect to MCP server for %s", [t.slug for t in group])
                 self.skipped.extend((t.name, "connection failed") for t in group)
-        self.add(READ_MORE, self._read_more)
-        return self
+
+    # ---- the provider catalog ---------------------------------------------
+
+    def catalog_lines(self) -> list[str]:
+        from app.providers import COSTS, FRESHNESS, PROVIDERS, cost_of, label, offered, tool_categories
+
+        lines = []
+        for key, ts in self.pending.items():
+            conn = self._conn(ts[0])
+            cats: list[str] = []
+            for t in ts:
+                cats += [c for c in tool_categories(t, conn) if c not in cats]
+            have = offered(conn) if conn is not None else {}
+            what = ", ".join(label(c) + (f" ({FRESHNESS[have[c]]})" if have.get(c) in FRESHNESS else "") for c in cats)
+            parts = [f"- {key}: {conn.name if conn else ts[0].name}", COSTS.get(cost_of(conn), "") if conn else "Free",
+                     what or "general"]
+            coverage = PROVIDERS.get(conn.slug, {}).get("coverage") if conn is not None else ""
+            if coverage:
+                parts.append(f"coverage: {coverage}")
+            pref = [label(c) for c in (conn.preferred if conn is not None else []) or [] if c in cats]
+            if pref:
+                parts.append("PREFERRED for " + ", ".join(pref))
+            if conn is not None and conn.max_calls_per_run:
+                parts.append(f"at most {conn.max_calls_per_run} calls per run")
+            lines.append(" · ".join(p for p in parts if p))
+        return lines
+
+    def _catalog_definition(self) -> dict[str, Any]:
+        unavailable = sorted({n for n, _ in self.skipped})
+        desc = ("Load the data providers you need for this question. Call this first, with the providers whose data "
+                "fits the question; their functions are available from your next step. You can load more later.\n"
+                "How to choose: use a provider marked PREFERRED for the data you need; otherwise prefer free or "
+                "plan-included providers, and use one charged per use only when no other has the data. Prices are as "
+                "fresh as listed: say in your answer when they are delayed or end of day. If a provider fails or lacks "
+                "the data, load another that offers it. Give a short reason (it is shown to the user).\n"
+                "Providers:\n" + "\n".join(self.catalog_lines()))
+        if unavailable:
+            desc += "\nNot available right now: " + ", ".join(unavailable) + "."
+        return {"name": USE_PROVIDERS, "description": desc, "input_schema": {
+            "type": "object", "properties": {
+                "providers": {"type": "array", "items": {"type": "string", "enum": list(self.pending)},
+                              "description": "Provider ids from the list"},
+                "reason": {"type": "string", "description": "Why these providers fit the question"}},
+            "required": ["providers"]}}
+
+    async def _use_providers(self, args: dict[str, Any]) -> str:
+        wanted = [str(p) for p in args.get("providers") or []]
+        unknown = [p for p in wanted if p not in self.pending and p not in self.loaded]
+        new = [p for p in wanted if p in self.pending]
+        before = len(self.definitions)
+        for p in new:
+            await self._load(self.pending.pop(p))
+            self.loaded.append(p)
+        added = [d["name"] for d in self.definitions[before:]]
+        out = []
+        if added:
+            out.append(f"Loaded {', '.join(new)}. Functions now available: {', '.join(added)}.")
+        if [p for p in wanted if p in self.loaded and p not in new]:
+            out.append("Already loaded: " + ", ".join(p for p in wanted if p in self.loaded and p not in new) + ".")
+        if unknown:
+            out.append(f"Unknown providers: {', '.join(unknown)}. Choose from: {', '.join(self.pending) or 'none left'}.")
+        return " ".join(out) or "No providers given."
 
     async def _read_more(self, args: dict[str, Any]) -> str:
         full = self._results.get(str(args.get("result_id", "")))
@@ -172,6 +290,13 @@ class Toolbox:
         fn = self.executors.get(name)
         if fn is None:
             return f"Unknown tool: {name}", True
+        conn_id, slug = self._origin.get(name, (None, name))
+        conn = self._conns.get(conn_id) if conn_id is not None else None
+        if conn is not None and conn.max_calls_per_run:
+            if self._calls.get(conn_id, 0) >= conn.max_calls_per_run:
+                return (f"{conn.name} has reached its limit of {conn.max_calls_per_run} calls for this run "
+                        "(Tools → Providers). Use another provider or what you have."), True
+            self._calls[conn_id] = self._calls.get(conn_id, 0) + 1
         try:
             raw = await fn(args)
             out = raw
@@ -186,6 +311,8 @@ class Toolbox:
             return out, False
         except Exception as e:  # report tool failures to the model rather than crashing
             log.exception("Tool %s failed", name)
+            if conn_id is not None and NOT_ENTITLED.search(str(e)):
+                record_issue(conn_id, slug, str(e))
             return f"Tool error: {type(e).__name__}: {e}", True
 
     # ---- adapters -------------------------------------------------------
@@ -199,10 +326,17 @@ class Toolbox:
         async def run(args: dict[str, Any], _fn=spec.fn, _ttl=cache_seconds(config)) -> str:
             return await cached(fn_name, _fn, args, _ttl)  # recent identical calls are reused (app.tools.cache)
 
+        from app.providers import freshness_note
+
         description = tool.description or spec.description
         if tool.notes:  # limits the agent should know about (e.g. a fixed lookback)
             description += f" Notes: {tool.notes}"
-        self.add({"name": safe_name(tool.slug), "description": description[:1024], "input_schema": spec.input_schema}, run)
+        fresh = freshness_note(tool, self._conn(tool))
+        if fresh:
+            description = f"{fresh} {description}"
+        name = safe_name(tool.slug)
+        self._origin[name] = (tool.connection_id, tool.slug)
+        self.add({"name": name, "description": description[:1024], "input_schema": spec.input_schema}, run)
 
     async def open_mcp(self, cfg: dict[str, Any], secret_env: str | None):
         """Open an MCP client session (kept open until the toolbox closes)."""
@@ -261,6 +395,7 @@ class Toolbox:
                 return text
 
             schema = getattr(t, "inputSchema", None) or getattr(t, "input_schema", None) or {"type": "object"}
+            self._origin[safe_name(f"{prefix}__{t.name}")] = (conn.id if conn is not None else None, group[0].slug)
             self.add(
                 {"name": safe_name(f"{prefix}__{t.name}"), "description": (t.description or t.name)[:1024],
                  "input_schema": schema},
